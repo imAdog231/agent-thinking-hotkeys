@@ -1,39 +1,38 @@
-﻿<#
-.SYNOPSIS
-  Unified installer for Agent Thinking Hotkeys (Antigravity 2.0, OpenCode Desktop, OpenCode TUI, Codex).
-
-.DESCRIPTION
-  Installs or restores unified keyboard shortcuts across AI coding agents:
-    - Model Switcher   : Alt+Q (default, customizable via -ModelKey)
-    - Thinking Depth   : Alt+1 / Alt+2 / Alt+3 / Alt+4 (Low / Medium / High / Extra High; customizable via -Tier1Key..-Tier4Key)
-
-.LINK
-  https://github.com/imAdog231/agent-thinking-hotkeys
-
-.EXAMPLE
-  # One-line remote install (interactive menu; downloads repo snapshot to %TEMP% automatically)
-  irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/install.ps1 | iex
-
-  # One-line remote install or restore with parameters
-  & ([scriptblock]::Create((irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/install.ps1))) -Target Antigravity
-  & ([scriptblock]::Create((irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/install.ps1))) -Target All -Restore
-
-  # Interactive menu (local clone)
-  powershell -ExecutionPolicy Bypass -File .\install.ps1
-
-  # Install for specific target(s)
-  powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target Antigravity
-  powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target OpenCodeDesktop
-  powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target OpenCodeTUI
-  powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target Codex
-  powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target All
-
-  # Custom hotkeys
-  powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target All -ModelKey "alt+m" -Tier1Key "alt+1" -Tier2Key "alt+2" -Tier3Key "alt+3" -Tier4Key "alt+4"
-
-  # Restore / uninstall
-  powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target All -Restore
-#>
+# Agent Thinking Hotkeys - unified installer (ASCII only, UTF-8 without BOM)
+# [SYNOPSIS]
+#   Unified installer for Agent Thinking Hotkeys (Antigravity 2.0, OpenCode Desktop, OpenCode TUI, Codex).
+#
+# [DESCRIPTION]
+#   Installs or restores unified keyboard shortcuts across AI coding agents:
+#     - Model Switcher   : Alt+Q (default, customizable via -ModelKey)
+#     - Thinking Depth   : Alt+1 / Alt+2 / Alt+3 / Alt+4 (Low / Medium / High / Extra High; customizable via -Tier1Key..-Tier4Key)
+#
+# [LINK]
+#   https://github.com/imAdog231/agent-thinking-hotkeys
+#
+# [EXAMPLE]
+#   # One-line remote install (interactive menu; downloads repo snapshot to %TEMP% automatically)
+#   irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/install.ps1 | iex
+#
+#   # One-line remote install or restore with parameters
+#   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/install.ps1))) -Target Antigravity
+#   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/install.ps1))) -Target All -Restore
+#
+#   # Interactive menu (local clone)
+#   powershell -ExecutionPolicy Bypass -File .\install.ps1
+#
+#   # Install for specific target(s)
+#   powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target Antigravity
+#   powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target OpenCodeDesktop
+#   powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target OpenCodeTUI
+#   powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target Codex
+#   powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target All
+#
+#   # Custom hotkeys
+#   powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target All -ModelKey "alt+m" -Tier1Key "alt+1" -Tier2Key "alt+2" -Tier3Key "alt+3" -Tier4Key "alt+4"
+#
+#   # Restore / uninstall
+#   powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target All -Restore
 param(
     [ValidateSet("Antigravity", "OpenCodeDesktop", "OpenCodeTUI", "Codex", "All", "")]
     [string]$Target = "",

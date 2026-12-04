@@ -410,6 +410,20 @@ ${START_MARKER}
       return scored.length ? scored[0].el : null;
     }
 
+    function closePopups() {
+      try {
+        const opts = { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true, cancelable: true };
+        const targets = [document.activeElement, document.body, document];
+        for (let n = 0; n < 2; n++) {
+          for (const t of targets) {
+            if (!t || !t.dispatchEvent) continue;
+            try { t.dispatchEvent(new KeyboardEvent("keydown", opts)); } catch (_) {}
+            try { t.dispatchEvent(new KeyboardEvent("keyup", opts)); } catch (_) {}
+          }
+        }
+      } catch (_) {}
+    }
+
     let __agyThinkingRunId = 0;
     function selectThinkingTier(tierIndex) {
       const tier = TIERS[tierIndex];
@@ -437,7 +451,8 @@ ${START_MARKER}
             triggerClick(earlyCheck.target);
             showToast("Thinking: " + tier.label);
           } else {
-            showToast("Thinking: " + tier.label + " unavailable");
+            closePopups();
+            showToast("Thinking: " + tier.label + " unavailable for this model");
           }
           return;
         }
@@ -456,7 +471,8 @@ ${START_MARKER}
                 triggerClick(res.target);
                 showToast("Thinking: " + tier.label);
               } else {
-                showToast("Thinking: " + tier.label + " unavailable");
+                closePopups();
+                showToast("Thinking: " + tier.label + " unavailable for this model");
               }
               return;
             }
@@ -470,7 +486,8 @@ ${START_MARKER}
             if (l2Attempts < 28) {
               setTimeout(waitLevel2, 25);
             } else {
-              showToast("Thinking submenu did not open (" + baseModelName + ")");
+              closePopups();
+              showToast("No thinking depth options for " + baseModelName);
             }
           };
           setTimeout(waitLevel2, 35);
@@ -481,6 +498,7 @@ ${START_MARKER}
         if (l1Attempts < 20) {
           setTimeout(waitLevel1, 25);
         } else {
+          closePopups();
           showToast("Model row not found: " + (baseModelName || "(unknown)"));
         }
       };

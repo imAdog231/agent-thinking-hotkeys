@@ -143,6 +143,7 @@ fs.writeFileSync(p, JSON.stringify(data, null, 2) + "\n", "utf8");
 }
 
 # Create directories
+New-Item -ItemType Directory -Path $ConfigDir -Force | Out-Null
 New-Item -ItemType Directory -Path $pluginDir -Force | Out-Null
 
 # Write package.json
