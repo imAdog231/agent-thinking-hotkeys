@@ -33,8 +33,19 @@ $ErrorActionPreference = "Stop"
 Write-Host "=== Antigravity 2.0 Custom Hotkeys Patcher ===" -ForegroundColor Cyan
 
 if (-not (Test-Path $TargetAsar)) {
-    Write-Error "Cannot find app.asar at: $TargetAsar"
-    exit 1
+    throw "Cannot find app.asar at: $TargetAsar"
+}
+
+function Test-FileUnlocked([string]$FilePath) {
+    $stream = $null
+    try {
+        $stream = [System.IO.File]::Open($FilePath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+        return $true
+    } catch {
+        return $false
+    } finally {
+        if ($stream) { $stream.Close() }
+    }
 }
 
 $defaultAsar = Join-Path $env:LOCALAPPDATA "Programs\Antigravity\resources\app.asar"
@@ -43,8 +54,7 @@ $agyExe = Join-Path $env:LOCALAPPDATA "Programs\Antigravity\Antigravity.exe"
 
 $nodeCmd = Get-Command node -ErrorAction SilentlyContinue
 if (-not $nodeCmd) {
-    Write-Error "Node.js ('node') was not found in PATH. Please install Node.js (v18+) first."
-    exit 1
+    throw "Node.js ('node') was not found in PATH. Please install Node.js (v18+) first."
 }
 
 $relaunchAfter = $false
@@ -54,7 +64,6 @@ if ($isLiveAsar) {
         if ($ForceClose) {
             Write-Host "Closing Antigravity..." -ForegroundColor Yellow
             $procs | Stop-Process -Force -ErrorAction SilentlyContinue
-            Start-Sleep -Seconds 2
             $relaunchAfter = (-not $NoLaunch)
         } else {
             Write-Host ""
@@ -62,14 +71,24 @@ if ($isLiveAsar) {
             $ans = Read-Host "Close Antigravity now, apply changes, and relaunch? (Y/N)"
             if ($ans -notin @("Y", "y", "yes", "YES")) {
                 Write-Host "Cancelled. Please close Antigravity manually and re-run this script." -ForegroundColor Yellow
-                exit 0
+                return
             }
             Write-Host "Closing Antigravity..." -ForegroundColor Yellow
             $procs | Stop-Process -Force -ErrorAction SilentlyContinue
-            Start-Sleep -Seconds 2
             $relaunchAfter = (-not $NoLaunch)
         }
+        # Wait up to 6 seconds for processes to exit and release file locks on app.asar
+        for ($w = 0; $w -lt 12; $w++) {
+            Start-Sleep -Milliseconds 500
+            $stillRunning = Get-Process -Name "Antigravity" -ErrorAction SilentlyContinue
+            if ((-not $stillRunning) -and (Test-FileUnlocked $TargetAsar)) { break }
+        }
     }
+}
+
+# Pre-flight exclusive lock verification so original app.asar is never corrupted
+if (-not (Test-FileUnlocked $TargetAsar)) {
+    throw "Aborting safely: '$TargetAsar' is currently locked by a running process (e.g. Antigravity.exe in the background or system tray). Close all Antigravity processes and re-run this script. Original file was NOT modified."
 }
 
 $bakOriginal = "$TargetAsar.bak"
@@ -78,15 +97,14 @@ $bakPreHotkeys = "$TargetAsar.pre-hotkeys.bak"
 if ($Restore) {
     $src = if (Test-Path $bakPreHotkeys) { $bakPreHotkeys } elseif (Test-Path $bakOriginal) { $bakOriginal } else { $null }
     if (-not $src) {
-        Write-Error "No backup file found ($bakPreHotkeys or $bakOriginal)."
-        exit 1
+        throw "No backup file found ($bakPreHotkeys or $bakOriginal)."
     }
     Copy-Item -Path $src -Destination $TargetAsar -Force
     Write-Host "[OK] Restored $TargetAsar from $src" -ForegroundColor Green
     if ($relaunchAfter -and (Test-Path $agyExe)) {
         Start-Process -FilePath $agyExe
     }
-    exit 0
+    return
 }
 
 # Step 1: Safe backup without overwriting an existing app.asar.bak
@@ -585,15 +603,24 @@ outPrefix.writeUInt32LE(newJsonBuf.length, 12);
 
 const tmpPath = asarPath + ".tmp";
 const outFd = fs.openSync(tmpPath, "w");
-fs.writeSync(outFd, outPrefix);
-fs.writeSync(outFd, newJsonBuf);
-if (padLen > 0) fs.writeSync(outFd, Buffer.alloc(padLen));
-for (const chunk of fileChunks) {
-  if (chunk.length > 0) fs.writeSync(outFd, chunk);
+try {
+  fs.writeSync(outFd, outPrefix);
+  fs.writeSync(outFd, newJsonBuf);
+  if (padLen > 0) fs.writeSync(outFd, Buffer.alloc(padLen));
+  for (const chunk of fileChunks) {
+    if (chunk.length > 0) fs.writeSync(outFd, chunk);
+  }
+} finally {
+  fs.closeSync(outFd);
 }
-fs.closeSync(outFd);
 
-fs.renameSync(tmpPath, asarPath);
+try {
+  fs.renameSync(tmpPath, asarPath);
+} catch (err) {
+  try { fs.unlinkSync(tmpPath); } catch (_) {}
+  console.error("Failed to replace app.asar (file may be locked by a running process):", err.message);
+  process.exit(1);
+}
 console.log("Patched dist/preload.js successfully. New size:", patchedPreloadBuf.length, "bytes.");
 '@
 

@@ -28,8 +28,7 @@ Write-Host "=== OpenCode TUI Hotkeys Plugin Installer ===" -ForegroundColor Cyan
 
 $nodeCmd = Get-Command node -ErrorAction SilentlyContinue
 if (-not $nodeCmd) {
-    Write-Error "Node.js ('node') was not found in PATH. Please install Node.js first."
-    exit 1
+    throw "Node.js ('node') was not found in PATH. Please install Node.js first."
 }
 
 $pluginDir = Join-Path $ConfigDir "variant-hotkeys"
@@ -37,17 +36,91 @@ $cliJsonPath = Join-Path $ConfigDir "cli.json"
 $backupPath = "$cliJsonPath.bak-before-tui-hotkeys"
 $pluginEntry = "./variant-hotkeys"
 
+$jsoncHelper = @'
+function parseJsonc(raw) {
+  const src = String(raw || "").replace(/^\uFEFF/, "");
+  let stripped = "";
+  let inStr = false;
+  let esc = false;
+  let i = 0;
+  while (i < src.length) {
+    const ch = src[i];
+    const next = src[i + 1];
+    if (inStr) {
+      stripped += ch;
+      if (esc) {
+        esc = false;
+      } else if (ch === "\\") {
+        esc = true;
+      } else if (ch === '"') {
+        inStr = false;
+      }
+      i++;
+      continue;
+    }
+    if (ch === '"') {
+      inStr = true;
+      stripped += ch;
+      i++;
+      continue;
+    }
+    if (ch === "/" && next === "/") {
+      i += 2;
+      while (i < src.length && src[i] !== "\n" && src[i] !== "\r") i++;
+      continue;
+    }
+    if (ch === "/" && next === "*") {
+      i += 2;
+      while (i < src.length && !(src[i] === "*" && src[i + 1] === "/")) i++;
+      i += 2;
+      continue;
+    }
+    stripped += ch;
+    i++;
+  }
+  let out = "";
+  inStr = false;
+  esc = false;
+  for (let j = 0; j < stripped.length; j++) {
+    const ch = stripped[j];
+    if (inStr) {
+      out += ch;
+      if (esc) esc = false;
+      else if (ch === "\\") esc = true;
+      else if (ch === '"') inStr = false;
+      continue;
+    }
+    if (ch === '"') {
+      inStr = true;
+      out += ch;
+      continue;
+    }
+    if (ch === ",") {
+      let k = j + 1;
+      while (k < stripped.length && /\s/.test(stripped[k])) k++;
+      if (stripped[k] === "}" || stripped[k] === "]") {
+        continue;
+      }
+    }
+    out += ch;
+  }
+  const trimmed = out.trim();
+  return trimmed ? JSON.parse(trimmed) : {};
+}
+'@
+
 if ($Restore) {
     if (Test-Path $pluginDir) {
         Remove-Item -Path $pluginDir -Recurse -Force
         Write-Host "[OK] Removed plugin directory: $pluginDir" -ForegroundColor Green
     }
     if (Test-Path $cliJsonPath) {
-        $removeJs = @'
+        $removeJs = $jsoncHelper + @'
+
 const fs = require("fs");
 const p = process.argv[2];
 const entry = process.argv[3];
-const data = JSON.parse(fs.readFileSync(p, "utf8").replace(/^\uFEFF/, ""));
+const data = parseJsonc(fs.readFileSync(p, "utf8"));
 if (Array.isArray(data.plugins)) {
   data.plugins = data.plugins.filter((x) => x !== entry);
 }
@@ -66,7 +139,7 @@ fs.writeFileSync(p, JSON.stringify(data, null, 2) + "\n", "utf8");
             Remove-Item $tmp -Force -ErrorAction SilentlyContinue
         }
     }
-    exit 0
+    return
 }
 
 New-Item -ItemType Directory -Path $pluginDir -Force | Out-Null
@@ -122,14 +195,15 @@ if ((Test-Path $cliJsonPath) -and (-not (Test-Path $backupPath))) {
     Write-Host "      Backed up existing cli.json -> $backupPath" -ForegroundColor DarkGray
 }
 
-$mergeJs = @'
+$mergeJs = $jsoncHelper + @'
+
 const fs = require("fs");
 const p = process.argv[2];
 const entry = process.argv[3];
 const modelKey = process.argv[4];
 let data = {};
 if (fs.existsSync(p)) {
-  data = JSON.parse(fs.readFileSync(p, "utf8").replace(/^\uFEFF/, ""));
+  data = parseJsonc(fs.readFileSync(p, "utf8"));
 }
 if (!data.keybinds || typeof data.keybinds !== "object") {
   data.keybinds = {};

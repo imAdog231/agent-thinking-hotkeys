@@ -1,105 +1,109 @@
+English | [繁體中文](./README.zh-TW.md)
+
 # Agent Thinking Hotkeys
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Platform: Windows PowerShell](https://img.shields.io/badge/Platform-Windows%20PowerShell-0078D6.svg)](https://github.com/imAdog231/agent-thinking-hotkeys)
 
-統一為主流 AI 開發代理（**Antigravity 2.0**、**OpenCode Desktop / TUI**、**OpenAI Codex**）加上一致的「切換模型」與「切換思考深度（Thinking / Reasoning Effort）」快捷鍵，無須安裝 AutoHotkey 等外部巨集工具。
-
-Unified keyboard shortcuts for switching models and thinking/reasoning effort tiers across **Antigravity 2.0**, **OpenCode (Desktop & TUI)**, and **OpenAI Codex** — without external macro tools.
+Unified keyboard shortcuts for switching models and thinking/reasoning effort tiers across **Antigravity 2.0**, **OpenCode (Desktop & TUI)**, and **OpenAI Codex** — without external macro tools like AutoHotkey.
 
 - GitHub Repository: [https://github.com/imAdog231/agent-thinking-hotkeys](https://github.com/imAdog231/agent-thinking-hotkeys)
 
 ---
 
-## 快捷鍵對照表 / Default Keybindings
+## Default Keybindings
 
-所有按鍵皆可透過 `install.ps1` 參數自訂（`-ModelKey`、`-Tier1Key` .. `-Tier4Key`）。
+All bindings can be customized via `install.ps1` parameters (`-ModelKey`, `-Tier1Key` .. `-Tier4Key`).
 
-| Action / 功能 | Default Hotkey / 預設快捷鍵 | Antigravity 2.0 | OpenCode Desktop | OpenCode TUI | Codex (Experimental) |
+| Action | Default Hotkey | Antigravity 2.0 | OpenCode Desktop | OpenCode TUI | Codex (Experimental) |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Model Selector / 切換模型** | `Alt + Q` | 點擊底部模型按鈕 | `model.choose` 指令 | `cli.json` `model.list` | CLI `/model` · VS Code `chatgpt.openSidebar` |
-| **Thinking: Low / 低** | `Alt + 1` | 展開兩層子選單點選 `Low / 低` | `composer.setVariant("low")` | `variant.set("low")` | `codex --profile effort-low` |
-| **Thinking: Medium / 中** | `Alt + 2` | 展開兩層子選單點選 `Medium / 中` | `composer.setVariant("medium")` | `variant.set("medium")` | `codex --profile effort-medium` |
-| **Thinking: High / 高** | `Alt + 3` | 展開兩層子選單點選 `High / 高` | `composer.setVariant("high")` | `variant.set("high")` | `codex --profile effort-high` |
-| **Thinking: Extra High / 極高** | `Alt + 4` | 展開兩層子選單點選 `Extra High / 極高` | `composer.setVariant("xhigh")` | `variant.set("xhigh")` | `codex --profile effort-xhigh` |
+| **Model Selector** | `Alt + Q` | Clicks bottom model button | `model.choose` command | `cli.json` `model.list` | CLI `/model` · VS Code `chatgpt.openSidebar` |
+| **Thinking: Low** | `Alt + 1` | Opens 2-level hover submenu -> `Low` | `composer.setVariant("low")` | `variant.set("low")` | `codex --profile effort-low` |
+| **Thinking: Medium** | `Alt + 2` | Opens 2-level hover submenu -> `Medium` | `composer.setVariant("medium")` | `variant.set("medium")` | `codex --profile effort-medium` |
+| **Thinking: High** | `Alt + 3` | Opens 2-level hover submenu -> `High` | `composer.setVariant("high")` | `variant.set("high")` | `codex --profile effort-high` |
+| **Thinking: Extra High** | `Alt + 4` | Opens 2-level hover submenu -> `Extra High` | `composer.setVariant("xhigh")` | `variant.set("xhigh")` | `codex --profile effort-xhigh` |
 
 ---
 
-## 支援狀態表 / Support Matrix
+## Support Matrix
 
-| Target / 目標工具 | Status / 狀態 | Mechanism / 實作方式 | Survives Updates? / 跨版本保留？ |
+| Target | Status | Mechanism | Survives App Updates? |
 | :--- | :--- | :--- | :--- |
-| **Antigravity 2.0 Desktop** | Verified（已實測通過） | 純 Node.js 修補 `resources\app.asar` 內 `dist/preload.js`，重算 SHA-256 `integrity` 並支援兩層 hover 子選單 | 軟體更新後需重跑一次腳本 |
-| **OpenCode Desktop** | Verified（已實測通過） | 原生本機 GUI 外掛 `~/.config/opencode/desktop-variant-hotkeys/gui-experimental.cjs`（免改 `app.asar`） | 是（除非實驗性 GUI API 異動） |
-| **OpenCode TUI (CLI)** | Verified（已實測通過） | 原生本機 TUI 外掛 `~/.config/opencode/variant-hotkeys/tui.ts` + `~/.config/opencode/cli.json` | 是 |
-| **OpenAI Codex** | **Experimental（實驗性／尚未於本機實測）** | CLI 獨立 Profile 疊加檔 `~/.codex/effort-*.config.toml` + VS Code 範本 + 跨工具 `SKILL.md` 自動偵測適配 | 是（不覆寫現有 `config.toml`） |
+| **Antigravity 2.0 Desktop** | Verified | Pure Node.js ASAR patch into `dist/preload.js` with SHA-256 `integrity` recalculation & 2-level hover submenu automation | Re-run script after updates |
+| **OpenCode Desktop** | Verified | Native local GUI plugin `~/.config/opencode/desktop-variant-hotkeys/gui-experimental.cjs` (no `app.asar` patching) | Yes (unless experimental GUI API changes) |
+| **OpenCode TUI (CLI)** | Verified | Native local TUI plugin `~/.config/opencode/variant-hotkeys/tui.ts` + `~/.config/opencode/cli.json` | Yes |
+| **OpenAI Codex** | **Experimental (Not tested locally)** | CLI profile overlay files `~/.codex/effort-*.config.toml` + VS Code example + cross-tool `SKILL.md` for agent auto-adaptation | Yes (never overwrites existing `config.toml`) |
 
 ---
 
-## 快速安裝 / Quick Start (Windows PowerShell)
+## Quick Start (Windows PowerShell)
 
-**前置需求 / Prerequisites**：Windows PowerShell 5.1+（或 PowerShell 7+）與 Node.js v18+（`node` 在 `PATH` 中）。
+**Prerequisites**: Windows PowerShell 5.1+ (or PowerShell 7+) and Node.js v18+ (`node` in `PATH`).
 
-### 一行遠端安裝 / One-Line Remote Install
+### One-Line Remote Install (Interactive Menu)
 
-直接透過 PowerShell 執行互動式安裝選單（腳本會自動於 `%TEMP%` 暫存下載並於執行完畢後清理）：
+Downloads the repository archive to `%TEMP%`, launches the interactive installer, and cleans up automatically:
 
 ```powershell
 irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/install.ps1 | iex
 ```
 
-### 下載專案與本機執行 / Clone & Run Locally
+### One-Line Remote Install with Parameters
+
+In PowerShell, pass arguments to a remote script using `[scriptblock]::Create(...)` (do **not** append flags after `iex`):
+
+```powershell
+# Install a specific target or all targets
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/install.ps1))) -Target Antigravity
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/install.ps1))) -Target All
+
+# Customize hotkeys remotely
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/install.ps1))) -Target All -ModelKey "alt+m" -Tier1Key "alt+1" -Tier2Key "alt+2" -Tier3Key "alt+3" -Tier4Key "alt+4"
+```
+
+### Clone & Run Locally
 
 ```powershell
 git clone https://github.com/imAdog231/agent-thinking-hotkeys.git
 cd agent-thinking-hotkeys
+
+# Interactive menu
 powershell -ExecutionPolicy Bypass -File .\install.ps1
-```
 
-### 指定目標安裝 / Direct CLI Install
-
-```powershell
-# 安裝單一目標 / Install a single target
+# Direct CLI install
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target Antigravity
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target OpenCodeDesktop
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target OpenCodeTUI
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target Codex
-
-# 一次套用全部並同步安裝 Agent Skill / Apply all targets + Agent Skill
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target All
-```
-
-### 自訂快捷鍵 / Custom Keybindings
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target All -ModelKey "alt+m" -Tier1Key "alt+1" -Tier2Key "alt+2" -Tier3Key "alt+3" -Tier4Key "alt+4"
 ```
 
 ---
 
-## 專案架構 / Repository Layout
+## Repository Layout
 
 ```text
 agent-thinking-hotkeys/
 ├── LICENSE                                 # MIT License
-├── README.md                               # 繁體中文／英文雙語說明文件
-├── install.ps1                             # 統一安裝／還原入口（支援遠端一行安裝、互動選單與 CLI 參數）
+├── README.md                               # English documentation
+├── README.zh-TW.md                         # Traditional Chinese documentation
+├── install.ps1                             # Unified installer/restorer (remote bootstrap, interactive menu, CLI flags)
 ├── antigravity/
-│   └── patch_antigravity.ps1               # Antigravity 2.0 純 Node.js ASAR 修補與還原腳本
+│   └── patch_antigravity.ps1               # Antigravity 2.0 pure Node.js ASAR patcher & restorer
 ├── opencode/
 │   ├── desktop/
-│   │   ├── package.json                    # ./gui-experimental 外掛宣告
-│   │   ├── gui-experimental.cjs            # @opencode/plugin/gui 桌面版快捷鍵外掛
-│   │   └── install_opencode_desktop.ps1    # 桌面版外掛安裝與 opencode.json 合併／還原腳本
+│   │   ├── package.json                    # ./gui-experimental plugin manifest
+│   │   ├── gui-experimental.cjs            # @opencode/plugin/gui desktop hotkeys plugin
+│   │   └── install_opencode_desktop.ps1    # Desktop plugin installer & JSONC-safe opencode.json merger
 │   └── tui/
-│       ├── package.json                    # ./tui 外掛宣告
-│       ├── variant-hotkeys.ts              # @opencode/plugin/tui 終端機快捷鍵外掛
-│       ├── cli.json.example                # cli.json 合併範例
-│       └── install_opencode_tui.ps1        # TUI 外掛安裝與 cli.json 合併／還原腳本
-├── codex/                                  # [實驗性／尚未於本機實測]
-│   ├── README.md                           # Codex CLI / VS Code / Desktop 架構說明
-│   ├── install_codex.ps1                   # 安裝 profile 疊加檔與 ~/.agents/skills/thinking-hotkeys/SKILL.md
-│   ├── vscode-keybindings.example.json     # VS Code 既有合法指令綁定範例
+│       ├── package.json                    # ./tui plugin manifest
+│       ├── variant-hotkeys.ts              # @opencode/plugin/tui terminal hotkeys plugin
+│       ├── cli.json.example                # cli.json merge example
+│       └── install_opencode_tui.ps1        # TUI plugin installer & JSONC-safe cli.json merger
+├── codex/                                  # [Experimental / Not tested locally]
+│   ├── README.md                           # Codex CLI / VS Code / Desktop notes
+│   ├── install_codex.ps1                   # Installs profile overlays & ~/.agents/skills/thinking-hotkeys/SKILL.md
+│   ├── vscode-keybindings.example.json     # Verified VS Code keybindings example
 │   └── profiles/
 │       ├── effort-low.config.toml
 │       ├── effort-medium.config.toml
@@ -107,49 +111,58 @@ agent-thinking-hotkeys/
 │       └── effort-xhigh.config.toml
 └── skills/
     └── thinking-hotkeys/
-        └── SKILL.md                        # 跨工具標準 Agent Skill（含更新後自動排查與 Codex 偵測流程）
+        └── SKILL.md                        # Cross-tool Agent Skill (post-update troubleshooting & Codex self-adaptation)
 ```
 
 ---
 
-## 還原與移除 / Restore & Uninstall
+## Restore & Uninstall
+
+### Remote One-Line Restore
 
 ```powershell
-# 還原單一目標 / Restore a single target
+# Restore a single target
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/install.ps1))) -Target Antigravity -Restore
+
+# Restore all targets
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/install.ps1))) -Target All -Restore
+```
+
+### Local Restore
+
+```powershell
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target Antigravity -Restore
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target OpenCodeDesktop -Restore
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target OpenCodeTUI -Restore
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target Codex -Restore
-
-# 全部還原 / Restore all
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target All -Restore
 ```
 
-- **Antigravity 備份保護機制**：若原本目錄已經存在 `app.asar.bak`（例如你先套用過其他中文化或監控外掛），腳本會**保留原本的 `app.asar.bak` 不覆蓋**，改另存一份 `app.asar.pre-hotkeys.bak`，還原時優先還原至套用快捷鍵前的狀態。
+- **Antigravity Backup Protection**: If `app.asar.bak` already exists (for example, created by an existing localization or context-meter patch), the patcher preserves `app.asar.bak` untouched and stores its own backup in `app.asar.pre-hotkeys.bak`. Running `-Restore` restores `app.asar.pre-hotkeys.bak` first if present.
+- **File-Lock Safety**: Before touching `app.asar`, the patcher verifies exclusive write access so an active `Antigravity.exe` handle will abort cleanly without corrupting the archive.
 
 ---
 
-## 軟體更新後重新套用 / Re-applying After Updates
+## Re-applying After Software Updates
 
-- **Antigravity 2.0**：每次 Antigravity 自動更新會覆寫 `resources\app.asar`。更新完成後只需再執行一次：
+- **Antigravity 2.0**: Auto-updates overwrite `resources\app.asar`. Re-run the idempotent patcher after updating:
   ```powershell
-  powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target Antigravity
+  & ([scriptblock]::Create((irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/install.ps1))) -Target Antigravity
   ```
-  腳本具備冪等性（重複執行只會更新注入區塊，不會重複堆疊）。
-- **OpenCode Desktop / TUI**：外掛與設定位於 `~/.config/opencode/`，一般更新後不需重裝。若主版本更新導致實驗性 GUI API 變動，可交由 Agent 讀取 `skills/thinking-hotkeys/SKILL.md` 自動排查修復。
-- **Codex**：將 `skills/thinking-hotkeys/SKILL.md` 安裝到 `~/.agents/skills/thinking-hotkeys/SKILL.md` 後（`install.ps1 -InstallSkillOnly`），可直接請 Codex 內的 Agent 偵測你本機的 Codex 版本並自動套用或調整設定。
+- **OpenCode Desktop / TUI**: Plugins live under `~/.config/opencode/` and normally survive updates. If a major update renames the experimental GUI API, point your agent at `skills/thinking-hotkeys/SKILL.md` for guided self-healing.
+- **Codex**: Install the included skill to `~/.agents/skills/thinking-hotkeys/SKILL.md` (`-InstallSkillOnly` or `-Target Codex`) so Codex agents can inspect your installed Codex version and apply supported bindings automatically.
 
 ---
 
-## 免責聲明 / Disclaimer
+## Disclaimer
 
-1. **Antigravity 2.0** 修補方式會修改本機安裝目錄下的 Electron `resources\app.asar`，屬於非官方前端 DOM 注入方案；請確保執行前關閉 Antigravity 並保留自動建立的備份檔，若未來 UI 改版導致按鈕選擇器失效，可隨時以 `-Restore` 還原或依 `SKILL.md` 更新選擇器。
-2. **OpenCode Desktop** 使用的是官方標記為實驗性的 `./gui-experimental` 外掛介面，未來版本介面可能調整。
-3. **OpenAI Codex** 支援目前標註為**實驗性且尚未於本機實測**；本專案不捏造任何不存在的 Command ID，僅提供經確認的 `config.toml` Profile 疊加檔、VS Code 既有指令範例與可讓 Codex Agent 自主偵測適配的 `SKILL.md`。
-4. 本專案與 Google、OpenCode、OpenAI 無任何官方隸屬關係，使用風險由使用者自行承擔。
+1. **Antigravity 2.0** patching modifies the local Electron `resources\app.asar` bundle using an unofficial DOM listener injection. Always close Antigravity before patching and keep backups intact; use `-Restore` anytime to revert.
+2. **OpenCode Desktop** relies on the official experimental `./gui-experimental` plugin entrypoint, whose API surface may evolve across major versions.
+3. **OpenAI Codex** support is **experimental and has not been tested locally**. No undocumented or fabricated Command IDs are used; only verified `config.toml` profile overlays, documented VS Code extension commands, and a version-aware `SKILL.md` are provided.
+4. This project is not affiliated with Google, OpenCode, or OpenAI. Use at your own risk.
 
 ---
 
-## 授權條款 / License
+## License
 
-本專案採用 [MIT License](./LICENSE) 開源授權（Copyright © 2026 imAdog231）。
+Licensed under the [MIT License](./LICENSE) (Copyright © 2026 imAdog231).

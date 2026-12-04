@@ -50,7 +50,7 @@ if ($Restore) {
         Remove-Item -Path $AgentsSkillsDir -Recurse -Force
         Write-Host "[OK] Removed skill directory: $AgentsSkillsDir" -ForegroundColor Green
     }
-    exit 0
+    return
 }
 
 # Detect installed Codex surfaces (informational)

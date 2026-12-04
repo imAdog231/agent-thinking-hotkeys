@@ -25,9 +25,15 @@ After running `install_codex.ps1`, invoke the `thinking-hotkeys` skill inside Co
 
 ## Repository
 
-Part of [agent-thinking-hotkeys](https://github.com/imAdog231/agent-thinking-hotkeys). To install directly from the root repository:
+Part of [agent-thinking-hotkeys](https://github.com/imAdog231/agent-thinking-hotkeys) ([English README](../README.md) | [繁體中文 README](../README.zh-TW.md)).
+
+To install directly via PowerShell:
 
 ```powershell
+# Remote one-liner
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/install.ps1))) -Target Codex
+
+# Or from a local clone
 git clone https://github.com/imAdog231/agent-thinking-hotkeys.git
 cd agent-thinking-hotkeys
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target Codex

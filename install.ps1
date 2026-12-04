@@ -11,8 +11,12 @@
   https://github.com/imAdog231/agent-thinking-hotkeys
 
 .EXAMPLE
-  # One-line remote install (downloads repo snapshot to %TEMP% automatically)
+  # One-line remote install (interactive menu; downloads repo snapshot to %TEMP% automatically)
   irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/install.ps1 | iex
+
+  # One-line remote install or restore with parameters
+  & ([scriptblock]::Create((irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/install.ps1))) -Target Antigravity
+  & ([scriptblock]::Create((irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/install.ps1))) -Target All -Restore
 
   # Interactive menu (local clone)
   powershell -ExecutionPolicy Bypass -File .\install.ps1
@@ -41,12 +45,12 @@ param(
     [switch]$Restore,
     [switch]$NoLaunch,
     [switch]$ForceClose,
-    [switch]$InstallSkillOnly
+    [switch]$InstallSkillOnly,
+    [string]$ZipUrl = "https://github.com/imAdog231/agent-thinking-hotkeys/archive/refs/heads/main.zip"
 )
 
 $ErrorActionPreference = "Stop"
 $RepoUrl = "https://github.com/imAdog231/agent-thinking-hotkeys"
-$ZipUrl = "$RepoUrl/archive/refs/heads/main.zip"
 $scriptPath = $MyInvocation.MyCommand.Path
 $repoRoot = if ($scriptPath) { Split-Path -Parent $scriptPath } else { "" }
 $tempBootstrapDir = $null
@@ -56,12 +60,20 @@ if ([string]::IsNullOrWhiteSpace($repoRoot) -or -not (Test-Path (Join-Path $repo
     $tempBootstrapDir = Join-Path $env:TEMP ("agent-thinking-hotkeys-" + [guid]::NewGuid().ToString("N"))
     $zipFile = Join-Path $tempBootstrapDir "repo.zip"
     New-Item -ItemType Directory -Path $tempBootstrapDir -Force | Out-Null
-    Write-Host "Downloading repository bundle from $RepoUrl ..." -ForegroundColor Cyan
+    Write-Host "Downloading repository bundle from $ZipUrl ..." -ForegroundColor Cyan
+    try {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 -bor [Net.ServicePointManager]::SecurityProtocol
+    } catch {}
     Invoke-WebRequest -Uri $ZipUrl -OutFile $zipFile -UseBasicParsing
     Expand-Archive -Path $zipFile -DestinationPath $tempBootstrapDir -Force
-    $extracted = Get-ChildItem -Path $tempBootstrapDir -Directory | Select-Object -First 1
+    $extracted = Get-ChildItem -Path $tempBootstrapDir -Directory | Where-Object {
+        Test-Path (Join-Path $_.FullName "antigravity\patch_antigravity.ps1")
+    } | Select-Object -First 1
     if (-not $extracted) {
-        throw "Failed to extract repository archive from $ZipUrl"
+        if (Test-Path $tempBootstrapDir) {
+            Remove-Item -Path $tempBootstrapDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        throw "Failed to locate repository root inside extracted archive from $ZipUrl"
     }
     $repoRoot = $extracted.FullName
 }
@@ -69,7 +81,7 @@ if ([string]::IsNullOrWhiteSpace($repoRoot) -or -not (Test-Path (Join-Path $repo
 function Show-Banner {
     Write-Host ""
     Write-Host "=====================================================" -ForegroundColor Cyan
-    Write-Host "   Agent Thinking Hotkeys — Unified Installer" -ForegroundColor Cyan
+    Write-Host "   Agent Thinking Hotkeys - Unified Installer" -ForegroundColor Cyan
     Write-Host "=====================================================" -ForegroundColor Cyan
     Write-Host "  Model Picker  : $ModelKey" -ForegroundColor Gray
     Write-Host "  Thinking 1..4 : $Tier1Key / $Tier2Key / $Tier3Key / $Tier4Key" -ForegroundColor Gray
@@ -186,7 +198,7 @@ try {
             "5" { $Target = "All" }
             "6" { Install-CrossToolSkills; return }
             "Q" { Write-Host "Bye."; return }
-            default { Write-Error "Invalid selection: $choice"; exit 1 }
+            default { Write-Error "Invalid selection: $choice"; return }
         }
     }
 
