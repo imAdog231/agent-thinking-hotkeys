@@ -1,0 +1,19 @@
+[
+  // [EXPERIMENTAL / NOT TESTED LOCALLY]
+  // OpenAI Codex VS Code Extension keybindings example.
+  // Merge into %APPDATA%\Code\User\keybindings.json (or macOS/Linux equivalent).
+  //
+  // NOTE: As of current Codex VS Code extension releases, there are NO official
+  // standalone Command IDs for directly jumping to Low/Medium/High/Extra High
+  // reasoning effort or opening only the model dropdown from keybindings.json.
+  // Only documented extension commands are included below.
+  {
+    "key": "alt+q",
+    "command": "chatgpt.openSidebar"
+  },
+  {
+    "key": "alt+shift+q",
+    "command": "chatgpt.addToThread",
+    "when": "editorHasSelection"
+  }
+]

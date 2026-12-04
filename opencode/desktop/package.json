@@ -1,0 +1,7 @@
+{
+  "name": "local-desktop-variant-hotkeys",
+  "private": true,
+  "exports": {
+    "./gui-experimental": "./gui-experimental.cjs"
+  }
+}

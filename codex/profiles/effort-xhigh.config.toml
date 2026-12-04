@@ -1,0 +1,4 @@
+# Codex CLI Profile Overlay: Extra High (xhigh) reasoning effort
+# Place in: ~/.codex/effort-xhigh.config.toml
+# Usage:    codex --profile effort-xhigh
+model_reasoning_effort = "xhigh"

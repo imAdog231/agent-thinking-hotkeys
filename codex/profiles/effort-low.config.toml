@@ -1,0 +1,4 @@
+# Codex CLI Profile Overlay: Low reasoning effort
+# Place in: ~/.codex/effort-low.config.toml
+# Usage:    codex --profile effort-low
+model_reasoning_effort = "low"

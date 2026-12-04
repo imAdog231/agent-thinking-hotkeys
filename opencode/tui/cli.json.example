@@ -1,0 +1,9 @@
+{
+  "keybinds": {
+    "model.list": "alt+q",
+    "variant.cycle": "ctrl+t"
+  },
+  "plugins": [
+    "./variant-hotkeys"
+  ]
+}

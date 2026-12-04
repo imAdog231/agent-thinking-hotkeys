@@ -1,0 +1,621 @@
+<#
+.SYNOPSIS
+  Patch Antigravity 2.0 (Desktop Electron App) resources\app.asar to add custom
+  keyboard shortcuts for Model Selector and two-level Thinking Depth submenu.
+
+.DESCRIPTION
+  - Pure Node.js ASAR reader/patcher/writer (no external npm/asar CLI required).
+  - Idempotent injection into dist/preload.js with exact SHA-256 integrity recalculation.
+  - Preserves existing app.asar.bak (creates app.asar.pre-hotkeys.bak if app.asar.bak exists).
+  - Default hotkeys:
+      Alt+Q     -> Toggle Model Selector
+      Alt+1..4  -> Hover active model row in Level 1 menu and select Low / Medium / High / Extra High
+
+.EXAMPLE
+  powershell -ExecutionPolicy Bypass -File .\antigravity\patch_antigravity.ps1
+  powershell -ExecutionPolicy Bypass -File .\antigravity\patch_antigravity.ps1 -ModelKey "alt+m" -Tier1Key "alt+1" -Tier2Key "alt+2" -Tier3Key "alt+3" -Tier4Key "alt+4"
+  powershell -ExecutionPolicy Bypass -File .\antigravity\patch_antigravity.ps1 -Restore
+#>
+param(
+    [string]$TargetAsar = (Join-Path $env:LOCALAPPDATA "Programs\Antigravity\resources\app.asar"),
+    [string]$ModelKey = "alt+q",
+    [string]$Tier1Key = "alt+1",
+    [string]$Tier2Key = "alt+2",
+    [string]$Tier3Key = "alt+3",
+    [string]$Tier4Key = "alt+4",
+    [switch]$NoLaunch,
+    [switch]$ForceClose,
+    [switch]$Restore
+)
+
+$ErrorActionPreference = "Stop"
+
+Write-Host "=== Antigravity 2.0 Custom Hotkeys Patcher ===" -ForegroundColor Cyan
+
+if (-not (Test-Path $TargetAsar)) {
+    Write-Error "Cannot find app.asar at: $TargetAsar"
+    exit 1
+}
+
+$defaultAsar = Join-Path $env:LOCALAPPDATA "Programs\Antigravity\resources\app.asar"
+$isLiveAsar = ([System.IO.Path]::GetFullPath($TargetAsar) -ieq [System.IO.Path]::GetFullPath($defaultAsar))
+$agyExe = Join-Path $env:LOCALAPPDATA "Programs\Antigravity\Antigravity.exe"
+
+$nodeCmd = Get-Command node -ErrorAction SilentlyContinue
+if (-not $nodeCmd) {
+    Write-Error "Node.js ('node') was not found in PATH. Please install Node.js (v18+) first."
+    exit 1
+}
+
+$relaunchAfter = $false
+if ($isLiveAsar) {
+    $procs = Get-Process -Name "Antigravity" -ErrorAction SilentlyContinue
+    if ($procs) {
+        if ($ForceClose) {
+            Write-Host "Closing Antigravity..." -ForegroundColor Yellow
+            $procs | Stop-Process -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 2
+            $relaunchAfter = (-not $NoLaunch)
+        } else {
+            Write-Host ""
+            Write-Host "[!] Antigravity is currently running and locks app.asar." -ForegroundColor Yellow
+            $ans = Read-Host "Close Antigravity now, apply changes, and relaunch? (Y/N)"
+            if ($ans -notin @("Y", "y", "yes", "YES")) {
+                Write-Host "Cancelled. Please close Antigravity manually and re-run this script." -ForegroundColor Yellow
+                exit 0
+            }
+            Write-Host "Closing Antigravity..." -ForegroundColor Yellow
+            $procs | Stop-Process -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 2
+            $relaunchAfter = (-not $NoLaunch)
+        }
+    }
+}
+
+$bakOriginal = "$TargetAsar.bak"
+$bakPreHotkeys = "$TargetAsar.pre-hotkeys.bak"
+
+if ($Restore) {
+    $src = if (Test-Path $bakPreHotkeys) { $bakPreHotkeys } elseif (Test-Path $bakOriginal) { $bakOriginal } else { $null }
+    if (-not $src) {
+        Write-Error "No backup file found ($bakPreHotkeys or $bakOriginal)."
+        exit 1
+    }
+    Copy-Item -Path $src -Destination $TargetAsar -Force
+    Write-Host "[OK] Restored $TargetAsar from $src" -ForegroundColor Green
+    if ($relaunchAfter -and (Test-Path $agyExe)) {
+        Start-Process -FilePath $agyExe
+    }
+    exit 0
+}
+
+# Step 1: Safe backup without overwriting an existing app.asar.bak
+if (-not (Test-Path $bakOriginal)) {
+    Copy-Item -Path $TargetAsar -Destination $bakOriginal -Force
+    Write-Host "[1/3] Created backup: $bakOriginal" -ForegroundColor Green
+} else {
+    Copy-Item -Path $TargetAsar -Destination $bakPreHotkeys -Force
+    Write-Host "[1/3] Preserved existing app.asar.bak; created pre-hotkeys backup: $bakPreHotkeys" -ForegroundColor Green
+}
+
+# Step 2 & 3: Patch dist/preload.js inside app.asar using pure Node.js
+Write-Host "[2/3] Patching dist/preload.js inside app.asar..." -ForegroundColor Cyan
+
+$nodeScript = @'
+const fs = require("fs");
+const crypto = require("crypto");
+
+const asarPath = process.argv[2];
+const keyConfig = {
+  model: (process.argv[3] || "alt+q").toLowerCase().trim(),
+  tiers: [
+    (process.argv[4] || "alt+1").toLowerCase().trim(),
+    (process.argv[5] || "alt+2").toLowerCase().trim(),
+    (process.argv[6] || "alt+3").toLowerCase().trim(),
+    (process.argv[7] || "alt+4").toLowerCase().trim()
+  ]
+};
+
+if (!asarPath) {
+  console.error("Missing asarPath argument");
+  process.exit(1);
+}
+
+const START_MARKER = "// --- Antigravity Custom Hotkeys Injection Start ---";
+const END_MARKER = "// --- Antigravity Custom Hotkeys Injection End ---";
+
+const INJECTED_SNIPPET = `
+${START_MARKER}
+;(function () {
+  try {
+    if (typeof window === "undefined" || typeof document === "undefined") return;
+    if (window.__AGY_CUSTOM_HOTKEYS_INSTALLED__) return;
+    window.__AGY_CUSTOM_HOTKEYS_INSTALLED__ = true;
+
+    const HOTKEY_CONFIG = ${JSON.stringify(keyConfig)};
+
+    function parseCombo(spec) {
+      const parts = String(spec || "").toLowerCase().split("+").map((s) => s.trim()).filter(Boolean);
+      const mods = { alt: false, ctrl: false, shift: false, meta: false };
+      let key = "";
+      for (const p of parts) {
+        if (p === "alt" || p === "option") mods.alt = true;
+        else if (p === "ctrl" || p === "control") mods.ctrl = true;
+        else if (p === "shift") mods.shift = true;
+        else if (p === "meta" || p === "cmd" || p === "super") mods.meta = true;
+        else key = p;
+      }
+      let code = "";
+      if (/^[a-z]$/.test(key)) code = "Key" + key.toUpperCase();
+      else if (/^[0-9]$/.test(key)) code = "Digit" + key;
+      else if (/^f([1-9]|1[0-2])$/.test(key)) code = key.toUpperCase();
+      return { mods, key, code };
+    }
+
+    function matchesCombo(e, parsed) {
+      if (!parsed || (!parsed.code && !parsed.key)) return false;
+      if (Boolean(e.altKey) !== parsed.mods.alt) return false;
+      if (Boolean(e.ctrlKey) !== parsed.mods.ctrl) return false;
+      if (Boolean(e.shiftKey) !== parsed.mods.shift) return false;
+      if (Boolean(e.metaKey) !== parsed.mods.meta) return false;
+      if (parsed.code && e.code === parsed.code) return true;
+      return String(e.key || "").toLowerCase() === parsed.key;
+    }
+
+    const MODEL_COMBO = parseCombo(HOTKEY_CONFIG.model);
+    const TIER_COMBOS = HOTKEY_CONFIG.tiers.map(parseCombo);
+
+    const TIERS = [
+      { idx: 0, label: "Low (\\u4f4e)", rx: /^(low|minimal|\\u4f4e)$/i },
+      { idx: 1, label: "Medium (\\u4e2d)", rx: /^(medium|med|\\u4e2d)$/i },
+      { idx: 2, label: "High (\\u9ad8)", rx: /^(high|\\u9ad8)$/i },
+      { idx: 3, label: "Extra High (\\u6975\\u9ad8)", rx: /^(extra(\\s*high)?|xhigh|max|\\u6975\\u9ad8|\\u8d85\\u9ad8)$/i }
+    ];
+    const ANY_TIER_RX = /^(low|minimal|medium|med|high|extra(\\s*high)?|xhigh|max|\\u4f4e|\\u4e2d|\\u9ad8|\\u6975\\u9ad8|\\u8d85\\u9ad8)$/i;
+    const TRAILING_TIER_RX = /\\s*[\\(\\[\\u00b7\\-]?\\s*(extra\\s*high|xhigh|extra|high|medium|med|low|minimal|\\u6975\\u9ad8|\\u8d85\\u9ad8|\\u9ad8|\\u4e2d|\\u4f4e)\\s*[\\)\\]]?\\s*$/i;
+
+    function showToast(msg) {
+      try {
+        let el = document.getElementById("__agy_hotkey_toast__");
+        if (!el) {
+          el = document.createElement("div");
+          el.id = "__agy_hotkey_toast__";
+          Object.assign(el.style, {
+            position: "fixed",
+            right: "18px",
+            bottom: "18px",
+            zIndex: "2147483647",
+            padding: "7px 12px",
+            borderRadius: "8px",
+            background: "rgba(24, 24, 27, 0.92)",
+            color: "#f4f4f5",
+            fontSize: "12px",
+            fontFamily: "system-ui, -apple-system, sans-serif",
+            boxShadow: "0 4px 16px rgba(0,0,0,0.35)",
+            border: "1px solid rgba(255,255,255,0.12)",
+            pointerEvents: "none",
+            transition: "opacity 0.2s ease"
+          });
+          document.body.appendChild(el);
+        }
+        el.textContent = msg;
+        el.style.opacity = "1";
+        clearTimeout(el.__t);
+        el.__t = setTimeout(() => { el.style.opacity = "0"; }, 1300);
+      } catch (_) {}
+    }
+
+    function isVisible(el) {
+      if (!el || !el.getBoundingClientRect) return false;
+      const style = window.getComputedStyle(el);
+      if (style.display === "none" || style.visibility === "hidden" || style.opacity === "0") return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 4 && r.height > 4;
+    }
+
+    function isExcluded(el) {
+      return Boolean(el.closest && el.closest("#agy-ctx-root, [id*='meter'], [data-agy-meter]"));
+    }
+
+    function triggerClick(el) {
+      if (!el) return false;
+      try { el.focus({ preventScroll: true }); } catch (_) {}
+      const opts = { bubbles: true, cancelable: true, view: window, button: 0, buttons: 1 };
+      try { el.dispatchEvent(new PointerEvent("pointerdown", opts)); } catch (_) {}
+      try { el.dispatchEvent(new MouseEvent("mousedown", opts)); } catch (_) {}
+      try { el.dispatchEvent(new PointerEvent("pointerup", opts)); } catch (_) {}
+      try { el.dispatchEvent(new MouseEvent("mouseup", opts)); } catch (_) {}
+      try { el.click(); } catch (_) {}
+      return true;
+    }
+
+    function getClickableCandidates() {
+      return Array.from(document.querySelectorAll("button, [role='button'], [role='combobox'], [aria-haspopup]"))
+        .filter((el) => isVisible(el) && !isExcluded(el));
+    }
+
+    function findModelButton() {
+      const candidates = getClickableCandidates();
+      const labelRx = /(change model|select model|toggle model selector|model selector|\\u66f4\\u6539\\u6a21\\u578b|\\u9078\\u64c7\\u6a21\\u578b|\\u5207\\u63db\\u6a21\\u578b\\u9078\\u64c7\\u5668|\\u6a21\\u578b\\u9078\\u64c7)/i;
+      let scored = [];
+      for (const el of candidates) {
+        const rect = el.getBoundingClientRect();
+        const aria = ((el.getAttribute("aria-label") || "") + " " + (el.getAttribute("title") || "")).trim();
+        const text = (el.textContent || "").replace(/\\s+/g, " ").trim();
+        let score = 0;
+        if (labelRx.test(aria)) score += 100;
+        else if (labelRx.test(text)) score += 60;
+        if (/(gemini|claude|gpt|opus|sonnet|flash|neon|carbon|hydrogen|deepseek|llama|o3|o4)/i.test(text) && text.length < 60) {
+          score += 50;
+        }
+        if (el.getAttribute("aria-haspopup") || el.getAttribute("role") === "combobox") score += 15;
+        if (rect.bottom > window.innerHeight * 0.55) score += 25;
+        if (score >= 60) scored.push({ el, score, bottom: rect.bottom });
+      }
+      scored.sort((a, b) => (b.score - a.score) || (b.bottom - a.bottom));
+      return scored.length ? scored[0].el : null;
+    }
+
+    function normText(s) {
+      return (s || "").replace(/\\s+/g, " ").trim().toLowerCase();
+    }
+
+    function extractBaseModelName(modelBtn) {
+      let text = (modelBtn.textContent || "").replace(/\\s+/g, " ").trim();
+      for (let i = 0; i < 2; i++) {
+        const stripped = text.replace(TRAILING_TIER_RX, "").trim();
+        if (stripped === text || !stripped) break;
+        text = stripped;
+      }
+      return text;
+    }
+
+    function triggerHover(el, withKeyboardFallback) {
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      const cx = r.left + r.width * 0.5;
+      const cy = r.top + r.height * 0.5;
+      const common = { view: window, clientX: cx, clientY: cy, screenX: cx, screenY: cy };
+      const pBub = Object.assign({ bubbles: true, cancelable: true, pointerType: "mouse", isPrimary: true }, common);
+      const pNoBub = Object.assign({ bubbles: false, cancelable: false, pointerType: "mouse", isPrimary: true }, common);
+      const mBub = Object.assign({ bubbles: true, cancelable: true }, common);
+      const mNoBub = Object.assign({ bubbles: false, cancelable: false }, common);
+      const pMove = Object.assign({}, pBub, { clientX: cx + 2, screenX: cx + 2 });
+      const mMove = Object.assign({}, mBub, { clientX: cx + 2, screenX: cx + 2 });
+
+      try { el.dispatchEvent(new PointerEvent("pointerenter", pNoBub)); } catch (_) {}
+      try { el.dispatchEvent(new PointerEvent("pointerover", pBub)); } catch (_) {}
+      try { el.dispatchEvent(new PointerEvent("pointermove", pMove)); } catch (_) {}
+      try { el.dispatchEvent(new MouseEvent("mouseenter", mNoBub)); } catch (_) {}
+      try { el.dispatchEvent(new MouseEvent("mouseover", mBub)); } catch (_) {}
+      try { el.dispatchEvent(new MouseEvent("mousemove", mMove)); } catch (_) {}
+
+      if (withKeyboardFallback) {
+        try { el.focus({ preventScroll: true }); } catch (_) {}
+        try {
+          el.dispatchEvent(new KeyboardEvent("keydown", {
+            key: "ArrowRight", code: "ArrowRight", keyCode: 39, which: 39, bubbles: true, cancelable: true
+          }));
+        } catch (_) {}
+      }
+    }
+
+    function getOpenPopupContainers() {
+      const sel = [
+        "[role='menu']",
+        "[role='listbox']",
+        "[role='radiogroup']",
+        "[data-radix-popper-content-wrapper]",
+        "[data-radix-menu-content]",
+        "[data-state='open'][role='dialog']"
+      ].join(", ");
+      return Array.from(document.querySelectorAll(sel)).filter((el) => isVisible(el) && !isExcluded(el));
+    }
+
+    function getMenuItemsInContainer(container) {
+      if (!container) return [];
+      const sel = "[role='menuitem'], [role='menuitemradio'], [role='option'], [role='radio'], [data-radix-collection-item], button, li";
+      const raw = Array.from(container.querySelectorAll(sel)).filter((el) => isVisible(el) && !isExcluded(el));
+      return raw.filter((el) => !raw.some((other) => other !== el && el.contains(other)));
+    }
+
+    function getAllOpenMenuItems() {
+      const containers = getOpenPopupContainers();
+      const set = new Set();
+      for (const c of containers) {
+        for (const item of getMenuItemsInContainer(c)) set.add(item);
+      }
+      return Array.from(set);
+    }
+
+    function getItemPrimaryText(el) {
+      const raw = (el.textContent || "").trim();
+      const firstLine = raw.split(/\\r?\\n/).map((s) => s.trim()).filter(Boolean)[0] || "";
+      return { raw: raw.replace(/\\s+/g, " ").trim(), firstLine };
+    }
+
+    function isTierItem(el, rx) {
+      const { raw, firstLine } = getItemPrimaryText(el);
+      const aria = (el.getAttribute("aria-label") || "").trim();
+      if (rx.test(raw) || rx.test(firstLine) || rx.test(aria)) return true;
+      const head = firstLine.split(/[\\u00b7\\-\\(]/)[0].trim();
+      if (head && rx.test(head) && raw.length < 80) return true;
+      return false;
+    }
+
+    function findTierItemInSubmenu(tier) {
+      const containers = getOpenPopupContainers().slice().reverse();
+      for (const c of containers) {
+        const items = getMenuItemsInContainer(c);
+        const tierItems = items.filter((el) => isTierItem(el, ANY_TIER_RX));
+        if (tierItems.length >= 2) {
+          const exact = tierItems.find((el) => isTierItem(el, tier.rx));
+          return { foundSubmenu: true, target: exact || null };
+        }
+      }
+      const allItems = getAllOpenMenuItems();
+      const allTierItems = allItems.filter((el) => isTierItem(el, ANY_TIER_RX));
+      if (allTierItems.length >= 2) {
+        const exact = allTierItems.find((el) => isTierItem(el, tier.rx));
+        return { foundSubmenu: true, target: exact || null };
+      }
+      return { foundSubmenu: false, target: null };
+    }
+
+    function findCurrentModelRow(baseModelName) {
+      const targetNorm = normText(baseModelName);
+      const items = getAllOpenMenuItems();
+      if (!items.length) return null;
+      let scored = [];
+      for (const el of items) {
+        if (isTierItem(el, ANY_TIER_RX)) continue;
+        const { raw, firstLine } = getItemPrimaryText(el);
+        const rawNorm = normText(raw);
+        const lineNorm = normText(firstLine);
+        if (!rawNorm) continue;
+        let score = 0;
+        if (targetNorm) {
+          if (lineNorm === targetNorm || rawNorm === targetNorm) score += 140;
+          else if (lineNorm.startsWith(targetNorm) || rawNorm.startsWith(targetNorm)) score += 110;
+          else if (rawNorm.includes(targetNorm)) score += 90;
+          else if (lineNorm.length >= 4 && targetNorm.includes(lineNorm)) score += 75;
+        }
+        if (el.getAttribute("aria-haspopup") === "menu" || el.hasAttribute("data-radix-menu-subtrigger") || el.hasAttribute("aria-expanded")) {
+          score += 25;
+        }
+        if (el.getAttribute("aria-checked") === "true" || el.getAttribute("aria-selected") === "true" || el.getAttribute("data-state") === "checked") {
+          score += 30;
+        }
+        if (score >= 70) scored.push({ el, score });
+      }
+      scored.sort((a, b) => b.score - a.score);
+      return scored.length ? scored[0].el : null;
+    }
+
+    let __agyThinkingRunId = 0;
+    function selectThinkingTier(tierIndex) {
+      const tier = TIERS[tierIndex];
+      if (!tier) return;
+      const runId = ++__agyThinkingRunId;
+
+      const modelBtn = findModelButton();
+      if (!modelBtn) {
+        showToast("Antigravity Hotkeys: Model button not found");
+        return;
+      }
+
+      const baseModelName = extractBaseModelName(modelBtn);
+      if (getOpenPopupContainers().length === 0) {
+        triggerClick(modelBtn);
+      }
+
+      let l1Attempts = 0;
+      const waitLevel1 = () => {
+        if (runId !== __agyThinkingRunId) return;
+
+        const earlyCheck = findTierItemInSubmenu(tier);
+        if (earlyCheck.foundSubmenu) {
+          if (earlyCheck.target) {
+            triggerClick(earlyCheck.target);
+            showToast("Thinking: " + tier.label);
+          } else {
+            showToast("Thinking: " + tier.label + " unavailable");
+          }
+          return;
+        }
+
+        const modelRow = findCurrentModelRow(baseModelName);
+        if (modelRow) {
+          triggerHover(modelRow, false);
+
+          let l2Attempts = 0;
+          let sentKbFallback = false;
+          const waitLevel2 = () => {
+            if (runId !== __agyThinkingRunId) return;
+            const res = findTierItemInSubmenu(tier);
+            if (res.foundSubmenu) {
+              if (res.target) {
+                triggerClick(res.target);
+                showToast("Thinking: " + tier.label);
+              } else {
+                showToast("Thinking: " + tier.label + " unavailable");
+              }
+              return;
+            }
+            l2Attempts++;
+            if (l2Attempts === 5 && !sentKbFallback) {
+              sentKbFallback = true;
+              triggerHover(modelRow, true);
+            } else if (l2Attempts % 4 === 0) {
+              triggerHover(modelRow, false);
+            }
+            if (l2Attempts < 28) {
+              setTimeout(waitLevel2, 25);
+            } else {
+              showToast("Thinking submenu did not open (" + baseModelName + ")");
+            }
+          };
+          setTimeout(waitLevel2, 35);
+          return;
+        }
+
+        l1Attempts++;
+        if (l1Attempts < 20) {
+          setTimeout(waitLevel1, 25);
+        } else {
+          showToast("Model row not found: " + (baseModelName || "(unknown)"));
+        }
+      };
+
+      setTimeout(waitLevel1, 40);
+    }
+
+    window.addEventListener("keydown", function (e) {
+      if (matchesCombo(e, MODEL_COMBO)) {
+        const btn = findModelButton();
+        if (btn) {
+          e.preventDefault();
+          e.stopPropagation();
+          triggerClick(btn);
+          showToast("Model Selector");
+        }
+        return;
+      }
+      for (let i = 0; i < TIER_COMBOS.length; i++) {
+        if (matchesCombo(e, TIER_COMBOS[i])) {
+          e.preventDefault();
+          e.stopPropagation();
+          selectThinkingTier(i);
+          return;
+        }
+      }
+    }, true);
+  } catch (err) {
+    if (typeof console !== "undefined" && console.warn) {
+      console.warn("[AGY-Hotkeys] Injection Error:", err);
+    }
+  }
+})();
+${END_MARKER}
+`;
+
+// --- Pure Node.js ASAR Reader / Patcher / Writer ---
+const fd = fs.openSync(asarPath, "r");
+const prefix = Buffer.alloc(16);
+fs.readSync(fd, prefix, 0, 16, 0);
+const headerPickleSize = prefix.readUInt32LE(4);
+const jsonSize = prefix.readUInt32LE(12);
+const headerBuf = Buffer.alloc(jsonSize);
+fs.readSync(fd, headerBuf, 0, jsonSize, 16);
+const header = JSON.parse(headerBuf.toString("utf8"));
+const dataOffset = 8 + headerPickleSize;
+
+const targetNode = header?.files?.dist?.files?.["preload.js"];
+if (!targetNode || targetNode.unpacked) {
+  fs.closeSync(fd);
+  console.error("Could not locate packed dist/preload.js inside app.asar");
+  process.exit(1);
+}
+
+const origPreloadBuf = Buffer.alloc(targetNode.size);
+fs.readSync(fd, origPreloadBuf, 0, targetNode.size, dataOffset + Number(targetNode.offset));
+let preloadText = origPreloadBuf.toString("utf8");
+
+const startIdx = preloadText.indexOf(START_MARKER);
+const endIdx = preloadText.indexOf(END_MARKER);
+if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
+  preloadText = preloadText.slice(0, startIdx).trimEnd() + "\n" + preloadText.slice(endIdx + END_MARKER.length).trimStart();
+}
+const patchedPreloadBuf = Buffer.from(preloadText.trimEnd() + "\n" + INJECTED_SNIPPET.trim() + "\n", "utf8");
+
+function computeIntegrity(buf, blockSize = 4194304) {
+  const hash = crypto.createHash("sha256").update(buf).digest("hex");
+  const blocks = [];
+  for (let off = 0; off < buf.length; off += blockSize) {
+    const end = Math.min(off + blockSize, buf.length);
+    blocks.push(crypto.createHash("sha256").update(buf.subarray(off, end)).digest("hex"));
+  }
+  if (blocks.length === 0) {
+    blocks.push(crypto.createHash("sha256").update(Buffer.alloc(0)).digest("hex"));
+  }
+  return { algorithm: "SHA256", hash, blockSize, blocks };
+}
+
+const fileChunks = [];
+let nextOffset = 0;
+
+function rebuildNode(node, relPath) {
+  if (node.files) {
+    for (const [name, child] of Object.entries(node.files)) {
+      const childPath = relPath ? `${relPath}/${name}` : name;
+      rebuildNode(child, childPath);
+    }
+    return;
+  }
+  if (node.unpacked || node.link !== undefined) return;
+  let buf;
+  if (relPath === "dist/preload.js") {
+    buf = patchedPreloadBuf;
+    node.size = buf.length;
+    if (node.integrity) {
+      node.integrity = computeIntegrity(buf, node.integrity.blockSize || 4194304);
+    }
+  } else {
+    buf = Buffer.alloc(node.size);
+    if (node.size > 0) {
+      fs.readSync(fd, buf, 0, node.size, dataOffset + Number(node.offset));
+    }
+  }
+  node.offset = String(nextOffset);
+  nextOffset += buf.length;
+  fileChunks.push(buf);
+}
+
+rebuildNode(header, "");
+fs.closeSync(fd);
+
+const newJsonBuf = Buffer.from(JSON.stringify(header), "utf8");
+const padLen = (4 - (newJsonBuf.length % 4)) % 4;
+const alignedJsonLen = newJsonBuf.length + padLen;
+const outPrefix = Buffer.alloc(16);
+outPrefix.writeUInt32LE(4, 0);
+outPrefix.writeUInt32LE(8 + alignedJsonLen, 4);
+outPrefix.writeUInt32LE(4 + alignedJsonLen, 8);
+outPrefix.writeUInt32LE(newJsonBuf.length, 12);
+
+const tmpPath = asarPath + ".tmp";
+const outFd = fs.openSync(tmpPath, "w");
+fs.writeSync(outFd, outPrefix);
+fs.writeSync(outFd, newJsonBuf);
+if (padLen > 0) fs.writeSync(outFd, Buffer.alloc(padLen));
+for (const chunk of fileChunks) {
+  if (chunk.length > 0) fs.writeSync(outFd, chunk);
+}
+fs.closeSync(outFd);
+
+fs.renameSync(tmpPath, asarPath);
+console.log("Patched dist/preload.js successfully. New size:", patchedPreloadBuf.length, "bytes.");
+'@
+
+$tmpJs = Join-Path $env:TEMP ("patch_agy_hotkeys_" + [guid]::NewGuid().ToString("N") + ".js")
+try {
+    [System.IO.File]::WriteAllText($tmpJs, $nodeScript, (New-Object System.Text.UTF8Encoding($false)))
+    & $nodeCmd.Source $tmpJs $TargetAsar $ModelKey $Tier1Key $Tier2Key $Tier3Key $Tier4Key
+    if ($LASTEXITCODE -ne 0) {
+        throw "Node.js ASAR patcher exited with code $LASTEXITCODE"
+    }
+} finally {
+    Remove-Item $tmpJs -Force -ErrorAction SilentlyContinue
+}
+
+Write-Host "[3/3] Repacked app.asar successfully!" -ForegroundColor Green
+Write-Host ""
+Write-Host "Hotkeys enabled:" -ForegroundColor Cyan
+Write-Host "  $ModelKey -> Toggle Model Selector"
+Write-Host "  $Tier1Key / $Tier2Key / $Tier3Key / $Tier4Key -> Thinking Depth (Low / Medium / High / Extra High)"
+Write-Host ""
+
+if ($relaunchAfter -and (Test-Path $agyExe)) {
+    Write-Host "Relaunching Antigravity..." -ForegroundColor Cyan
+    Start-Process -FilePath $agyExe
+}

@@ -1,0 +1,8 @@
+{
+  "name": "local-variant-hotkeys",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./tui": "./tui.ts"
+  }
+}

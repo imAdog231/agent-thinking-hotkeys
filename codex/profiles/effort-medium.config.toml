@@ -1,0 +1,4 @@
+# Codex CLI Profile Overlay: Medium reasoning effort
+# Place in: ~/.codex/effort-medium.config.toml
+# Usage:    codex --profile effort-medium
+model_reasoning_effort = "medium"
