@@ -1,64 +1,98 @@
-English | [繁體中文](./README.zh-TW.md)
+<div align="center">
 
 # Agent Thinking Hotkeys
+
+One-hand keyboard shortcuts (`Alt+Q` / `Alt+1~4`) to switch models and reasoning effort across **Antigravity 2.0**, **OpenCode**, and **OpenAI Codex** — no external macro tools required.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Platform: Windows PowerShell](https://img.shields.io/badge/Platform-Windows%20PowerShell-0078D6.svg)](https://github.com/imAdog231/agent-thinking-hotkeys)
 
-Unified keyboard shortcuts for switching models and thinking/reasoning effort tiers across **Antigravity 2.0**, **OpenCode (Desktop & TUI)**, and **OpenAI Codex** — without external macro tools like AutoHotkey.
+**English** · [繁體中文](./README.zh-TW.md)
 
-- GitHub Repository: [https://github.com/imAdog231/agent-thinking-hotkeys](https://github.com/imAdog231/agent-thinking-hotkeys)
-
----
-
-## Default Keybindings
-
-All bindings can be customized via `install.ps1` parameters (`-ModelKey`, `-Tier1Key` .. `-Tier4Key`).
-
-| Action | Default Hotkey | Antigravity 2.0 | OpenCode Desktop | OpenCode TUI | Codex (Experimental) |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Model Selector** | `Alt + Q` | Clicks bottom model button | `model.choose` command | `cli.json` `model.list` | CLI `/model` · VS Code `chatgpt.openSidebar` |
-| **Thinking: Low** | `Alt + 1` | Opens 2-level hover submenu -> `Low` | `composer.setVariant("low")` | `variant.set("low")` | `codex --profile effort-low` |
-| **Thinking: Medium** | `Alt + 2` | Opens 2-level hover submenu -> `Medium` | `composer.setVariant("medium")` | `variant.set("medium")` | `codex --profile effort-medium` |
-| **Thinking: High** | `Alt + 3` | Opens 2-level hover submenu -> `High` | `composer.setVariant("high")` | `variant.set("high")` | `codex --profile effort-high` |
-| **Thinking: Extra High** | `Alt + 4` | Opens 2-level hover submenu -> `Extra High` | `composer.setVariant("xhigh")` | `variant.set("xhigh")` | `codex --profile effort-xhigh` |
+</div>
 
 ---
 
-## Support Matrix
+## Quick Install
 
-| Target | Status | Mechanism | Survives App Updates? |
-| :--- | :--- | :--- | :--- |
-| **Antigravity 2.0 Desktop** | Verified | Pure Node.js ASAR patch into `dist/preload.js` with SHA-256 `integrity` recalculation & 2-level hover submenu automation | Re-run script after updates |
-| **OpenCode Desktop** | Verified | Native local GUI plugin `~/.config/opencode/desktop-variant-hotkeys/gui-experimental.cjs` (no `app.asar` patching) | Yes (unless experimental GUI API changes) |
-| **OpenCode TUI (CLI)** | Verified | Native local TUI plugin `~/.config/opencode/variant-hotkeys/tui.ts` + `~/.config/opencode/cli.json` | Yes |
-| **OpenAI Codex** | **Experimental (Not tested locally)** | CLI profile overlay files `~/.codex/effort-*.config.toml` + VS Code example + cross-tool `SKILL.md` for agent auto-adaptation | Yes (never overwrites existing `config.toml`) |
-
----
-
-## Quick Start (Windows PowerShell)
-
-**Prerequisites**: Windows PowerShell 5.1+ (or PowerShell 7+) and Node.js v18+ (`node` in `PATH`).
-
-### One-Line Remote Install (Interactive Menu)
-
-Downloads the repository archive to `%TEMP%`, launches the interactive installer, and cleans up automatically:
+**Prerequisites:** Windows PowerShell 5.1+ (or PowerShell 7+) and Node.js v18+.
 
 ```powershell
+# Interactive install menu (downloads to %TEMP% and cleans up automatically)
 irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/install.ps1 | iex
+
+# One-line restore / uninstall all targets
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/install.ps1))) -Target All -Restore
 ```
 
-### One-Line Remote Install with Parameters
+---
 
-In PowerShell, pass arguments to a remote script using `[scriptblock]::Create(...)` (do **not** append flags after `iex`):
+## Default Hotkeys
+
+All bindings can be customized via `-ModelKey` and `-Tier1Key` .. `-Tier4Key`.
+
+| Hotkey | Action |
+| :--- | :--- |
+| <kbd>Alt</kbd> + <kbd>Q</kbd> | Open / toggle model selector |
+| <kbd>Alt</kbd> + <kbd>1</kbd> | Switch thinking depth to **Low** |
+| <kbd>Alt</kbd> + <kbd>2</kbd> | Switch thinking depth to **Medium** |
+| <kbd>Alt</kbd> + <kbd>3</kbd> | Switch thinking depth to **High** |
+| <kbd>Alt</kbd> + <kbd>4</kbd> | Switch thinking depth to **Extra High** |
+
+---
+
+## Supported Tools
+
+| Tool | Status | Mechanism | After App Update |
+| :--- | :--- | :--- | :--- |
+| **Antigravity 2.0 Desktop** | ✅ Verified | ASAR Patch | Re-run script |
+| **OpenCode Desktop** | ✅ Verified | Native GUI Plugin | Persists |
+| **OpenCode TUI (CLI)** | ✅ Verified | Native TUI Plugin | Persists |
+| **OpenAI Codex** | 🧪 Experimental | CLI Profiles + Skill | Persists |
+
+<details>
+<summary><strong>How it works under the hood</strong></summary>
+
+<br>
+
+- **Antigravity 2.0 Desktop (`antigravity/patch_antigravity.ps1`)**
+  - Antigravity 2.0 is a standalone Electron desktop app (not VS Code IDE) with no `keybindings.json`.
+  - Pure Node.js ASAR patcher injects an idempotent `keydown` listener into `dist/preload.js` and recalculates Electron's SHA-256 `integrity` block.
+  - <kbd>Alt</kbd> + <kbd>Q</kbd> clicks the bottom model button; <kbd>Alt</kbd> + <kbd>1</kbd>–<kbd>4</kbd> reads the active model name, opens the Level 1 model list, dispatches hover events (`pointerenter` / `pointerover` / `pointermove` / `mouseenter` / `mouseover` + Radix `focus` + `ArrowRight` fallback) on the active model row, and clicks the matching Level 2 thinking depth option (`Low` / `Medium` / `High` / `Extra High`).
+  - Preserves any existing `app.asar.bak` (stores its own backup in `app.asar.pre-hotkeys.bak`) and checks exclusive file locks before writing.
+
+- **OpenCode Desktop (`opencode/desktop/`)**
+  - Uses OpenCode's native local experimental GUI plugin (`@opencode/plugin/gui`, exported via `./gui-experimental`) installed at `~/.config/opencode/desktop-variant-hotkeys/gui-experimental.cjs` and registered in `~/.config/opencode/opencode.json` — **no `app.asar` patching required**.
+  - Binds `model-picker` (`ctx.commands.run("model.choose")`) and `reasoning.low` / `medium` / `high` / `xhigh` (`ctx.screen.current()?.composer?.setVariant(variant)`).
+  - JSONC-safe config merger (supports UTF-8 BOM, `//`, `/* */` comments, and trailing commas).
+
+- **OpenCode TUI (`opencode/tui/`)**
+  - Installs `~/.config/opencode/variant-hotkeys/tui.ts` (`@opencode/plugin/tui` using `context.ui.model.variant.set("low"|"medium"|"high"|"xhigh")`) and merges `keybinds["model.list"]` + `plugins` into `~/.config/opencode/cli.json` (JSONC-safe).
+
+- **OpenAI Codex (`codex/`) — Experimental (Not tested locally)**
+  - No undocumented or fabricated Command IDs are used.
+  - Installs non-destructive CLI profile overlays (`~/.codex/effort-low.config.toml` .. `effort-xhigh.config.toml`) for `codex --profile effort-high`, provides a verified VS Code keybindings example (`chatgpt.openSidebar`, `chatgpt.addToThread`), and installs `skills/thinking-hotkeys/SKILL.md` to `~/.agents/skills/thinking-hotkeys/SKILL.md` so Codex agents can auto-detect your version and adapt.
+  - Inside an active Codex CLI session, use `/model` to switch models and reasoning effort interactively.
+
+</details>
+
+---
+
+## Advanced Usage
+
+### Remote Install with Flags
+
+Pass parameters to a remote PowerShell script with `[scriptblock]::Create(...)`:
 
 ```powershell
-# Install a specific target or all targets
+# Install a specific target (Antigravity | OpenCodeDesktop | OpenCodeTUI | Codex | All)
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/install.ps1))) -Target Antigravity
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/install.ps1))) -Target All
 
 # Customize hotkeys remotely
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/install.ps1))) -Target All -ModelKey "alt+m" -Tier1Key "alt+1" -Tier2Key "alt+2" -Tier3Key "alt+3" -Tier4Key "alt+4"
+
+# Restore a single target
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/install.ps1))) -Target Antigravity -Restore
 ```
 
 ### Clone & Run Locally
@@ -66,103 +100,47 @@ In PowerShell, pass arguments to a remote script using `[scriptblock]::Create(..
 ```powershell
 git clone https://github.com/imAdog231/agent-thinking-hotkeys.git
 cd agent-thinking-hotkeys
-
-# Interactive menu
 powershell -ExecutionPolicy Bypass -File .\install.ps1
-
-# Direct CLI install
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target Antigravity
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target OpenCodeDesktop
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target OpenCodeTUI
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target Codex
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target All
 ```
 
----
-
-## Repository Layout
+<details>
+<summary><strong>Repository layout</strong></summary>
 
 ```text
 agent-thinking-hotkeys/
 ├── LICENSE                                 # MIT License
 ├── README.md                               # English documentation
 ├── README.zh-TW.md                         # Traditional Chinese documentation
-├── install.ps1                             # Unified installer/restorer (remote bootstrap, interactive menu, CLI flags)
+├── install.ps1                             # Unified installer / restorer
 ├── antigravity/
-│   └── patch_antigravity.ps1               # Antigravity 2.0 pure Node.js ASAR patcher & restorer
+│   └── patch_antigravity.ps1               # Antigravity 2.0 pure Node.js ASAR patcher
 ├── opencode/
-│   ├── desktop/
-│   │   ├── package.json                    # ./gui-experimental plugin manifest
-│   │   ├── gui-experimental.cjs            # @opencode/plugin/gui desktop hotkeys plugin
-│   │   └── install_opencode_desktop.ps1    # Desktop plugin installer & JSONC-safe opencode.json merger
-│   └── tui/
-│       ├── package.json                    # ./tui plugin manifest
-│       ├── variant-hotkeys.ts              # @opencode/plugin/tui terminal hotkeys plugin
-│       ├── cli.json.example                # cli.json merge example
-│       └── install_opencode_tui.ps1        # TUI plugin installer & JSONC-safe cli.json merger
-├── codex/                                  # [Experimental / Not tested locally]
-│   ├── README.md                           # Codex CLI / VS Code / Desktop notes
-│   ├── install_codex.ps1                   # Installs profile overlays & ~/.agents/skills/thinking-hotkeys/SKILL.md
-│   ├── vscode-keybindings.example.json     # Verified VS Code keybindings example
-│   └── profiles/
-│       ├── effort-low.config.toml
-│       ├── effort-medium.config.toml
-│       ├── effort-high.config.toml
-│       └── effort-xhigh.config.toml
+│   ├── desktop/                            # Native @opencode/plugin/gui plugin & installer
+│   └── tui/                                # Native @opencode/plugin/tui plugin & installer
+├── codex/                                  # [Experimental] CLI profiles, VS Code example & installer
 └── skills/
     └── thinking-hotkeys/
-        └── SKILL.md                        # Cross-tool Agent Skill (post-update troubleshooting & Codex self-adaptation)
+        └── SKILL.md                        # Cross-tool Agent Skill for post-update self-healing
 ```
+
+</details>
 
 ---
 
-## Restore & Uninstall
-
-### Remote One-Line Restore
-
-```powershell
-# Restore a single target
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/install.ps1))) -Target Antigravity -Restore
-
-# Restore all targets
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/install.ps1))) -Target All -Restore
-```
-
-### Local Restore
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target Antigravity -Restore
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target OpenCodeDesktop -Restore
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target OpenCodeTUI -Restore
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target Codex -Restore
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Target All -Restore
-```
-
-- **Antigravity Backup Protection**: If `app.asar.bak` already exists (for example, created by an existing localization or context-meter patch), the patcher preserves `app.asar.bak` untouched and stores its own backup in `app.asar.pre-hotkeys.bak`. Running `-Restore` restores `app.asar.pre-hotkeys.bak` first if present.
-- **File-Lock Safety**: Before touching `app.asar`, the patcher verifies exclusive write access so an active `Antigravity.exe` handle will abort cleanly without corrupting the archive.
-
----
-
-## Re-applying After Software Updates
+## After Software Updates
 
 - **Antigravity 2.0**: Auto-updates overwrite `resources\app.asar`. Re-run the idempotent patcher after updating:
   ```powershell
   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/install.ps1))) -Target Antigravity
   ```
-- **OpenCode Desktop / TUI**: Plugins live under `~/.config/opencode/` and normally survive updates. If a major update renames the experimental GUI API, point your agent at `skills/thinking-hotkeys/SKILL.md` for guided self-healing.
-- **Codex**: Install the included skill to `~/.agents/skills/thinking-hotkeys/SKILL.md` (`-InstallSkillOnly` or `-Target Codex`) so Codex agents can inspect your installed Codex version and apply supported bindings automatically.
+- **OpenCode Desktop / TUI**: Plugins live in `~/.config/opencode/` and normally persist across updates. If a major release changes the experimental GUI API, point your agent at [SKILL.md](./skills/thinking-hotkeys/SKILL.md) to diagnose and repair.
+- **Codex**: Run with `-InstallSkillOnly` (or `-Target Codex`) so Codex discovers `~/.agents/skills/thinking-hotkeys/SKILL.md` automatically.
 
 ---
 
-## Disclaimer
+## Disclaimer & License
 
-1. **Antigravity 2.0** patching modifies the local Electron `resources\app.asar` bundle using an unofficial DOM listener injection. Always close Antigravity before patching and keep backups intact; use `-Restore` anytime to revert.
-2. **OpenCode Desktop** relies on the official experimental `./gui-experimental` plugin entrypoint, whose API surface may evolve across major versions.
-3. **OpenAI Codex** support is **experimental and has not been tested locally**. No undocumented or fabricated Command IDs are used; only verified `config.toml` profile overlays, documented VS Code extension commands, and a version-aware `SKILL.md` are provided.
-4. This project is not affiliated with Google, OpenCode, or OpenAI. Use at your own risk.
-
----
-
-## License
-
-Licensed under the [MIT License](./LICENSE) (Copyright © 2026 imAdog231).
+1. **Antigravity 2.0** patching modifies your local Electron `resources\app.asar`. Keep the automatic backup intact and use `-Restore` anytime to revert.
+2. **OpenCode Desktop** uses the official experimental `./gui-experimental` plugin interface, which may evolve in future releases.
+3. **OpenAI Codex** support is **experimental and untested locally**; no fabricated Command IDs are used.
+4. This project is not affiliated with Google, OpenCode, or OpenAI. Licensed under the [MIT License](./LICENSE) (Copyright © 2026 imAdog231).
