@@ -25,7 +25,8 @@ param(
     [string]$Tier4Key = "alt+4",
     [switch]$NoLaunch,
     [switch]$ForceClose,
-    [switch]$Restore
+    [switch]$Restore,
+    [switch]$ForceRestore
 )
 
 $ErrorActionPreference = "Stop"
@@ -93,27 +94,131 @@ if (-not (Test-FileUnlocked $TargetAsar)) {
 
 $bakOriginal = "$TargetAsar.bak"
 $bakPreHotkeys = "$TargetAsar.pre-hotkeys.bak"
+$metaPath = "$TargetAsar.hotkeys-meta.json"
+
+function Get-AsarInfo([string]$AsarFile) {
+    $inspectJs = @'
+const fs = require("fs");
+const crypto = require("crypto");
+const p = process.argv[2];
+const marker = "// --- Antigravity Custom Hotkeys Injection Start ---";
+const fullBuf = fs.readFileSync(p);
+const sha256 = crypto.createHash("sha256").update(fullBuf).digest("hex");
+const headerPickleSize = fullBuf.readUInt32LE(4);
+const jsonSize = fullBuf.readUInt32LE(12);
+const header = JSON.parse(fullBuf.subarray(16, 16 + jsonSize).toString("utf8"));
+const dataOffset = 8 + headerPickleSize;
+
+function readEntry(relPath) {
+  const parts = relPath.split("/");
+  let cur = header;
+  for (const part of parts) {
+    if (!cur || !cur.files || !cur.files[part]) return null;
+    cur = cur.files[part];
+  }
+  if (!cur || cur.unpacked || cur.offset === undefined) return null;
+  const start = dataOffset + Number(cur.offset);
+  return fullBuf.subarray(start, start + cur.size).toString("utf8");
+}
+
+const preload = readEntry("dist/preload.js") || "";
+let appVersion = "";
+try {
+  const pkg = JSON.parse(readEntry("package.json") || "{}");
+  if (typeof pkg.version === "string") appVersion = pkg.version;
+} catch (_) {}
+
+console.log(JSON.stringify({
+  patched: preload.includes(marker),
+  appVersion,
+  sha256
+}));
+'@
+    $tmpInspect = Join-Path $env:TEMP ("inspect_agy_asar_" + [guid]::NewGuid().ToString("N") + ".js")
+    try {
+        [System.IO.File]::WriteAllText($tmpInspect, $inspectJs, (New-Object System.Text.UTF8Encoding($false)))
+        $out = & $nodeCmd.Source $tmpInspect $AsarFile
+        if ($LASTEXITCODE -ne 0) { throw "Failed to inspect ASAR archive: $AsarFile" }
+        return ($out | Out-String | ConvertFrom-Json)
+    } finally {
+        Remove-Item $tmpInspect -Force -ErrorAction SilentlyContinue
+    }
+}
+
+$currentInfo = Get-AsarInfo $TargetAsar
 
 if ($Restore) {
-    $src = if (Test-Path $bakPreHotkeys) { $bakPreHotkeys } elseif (Test-Path $bakOriginal) { $bakOriginal } else { $null }
-    if (-not $src) {
-        throw "No backup file found ($bakPreHotkeys or $bakOriginal)."
+    $src = $null
+    $expectedSha = $null
+    $expectedVer = $null
+
+    if (Test-Path $metaPath) {
+        $meta = Get-Content -Path $metaPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        $expectedVer = $meta.appVersion
+        $expectedSha = $meta.originalSha256
+        if ($meta.backupFile) {
+            $candidate = Join-Path (Split-Path -Parent $TargetAsar) $meta.backupFile
+            if (Test-Path $candidate) { $src = $candidate }
+        }
     }
+
+    if (-not $src) {
+        foreach ($cand in @($bakPreHotkeys, $bakOriginal)) {
+            if (Test-Path $cand) {
+                $candInfo = Get-AsarInfo $cand
+                if (-not $candInfo.patched) {
+                    $src = $cand
+                    $expectedVer = $candInfo.appVersion
+                    break
+                }
+            }
+        }
+    }
+
+    if (-not $src) {
+        throw "No clean unpatched backup file found ($bakPreHotkeys or $bakOriginal)."
+    }
+
+    $bakInfo = Get-AsarInfo $src
+    if ($bakInfo.patched) {
+        throw "Refusing to restore: backup file '$src' is itself patched. Please use an unpatched backup."
+    }
+    if ($expectedSha -and ($bakInfo.sha256 -ne $expectedSha)) {
+        throw "Backup integrity mismatch for '$src' (expected SHA-256 $expectedSha, got $($bakInfo.sha256))."
+    }
+    if ((-not $ForceRestore) -and $expectedVer -and $currentInfo.appVersion -and ($expectedVer -ne $currentInfo.appVersion)) {
+        throw "Version mismatch: backup '$src' is for Antigravity v$expectedVer, but installed app.asar is v$($currentInfo.appVersion). Refusing to overwrite a newer app version with an older backup (pass -ForceRestore to override)."
+    }
+
     Copy-Item -Path $src -Destination $TargetAsar -Force
-    Write-Host "[OK] Restored $TargetAsar from $src" -ForegroundColor Green
+    Write-Host "[OK] Restored $TargetAsar (v$($bakInfo.appVersion)) from $src" -ForegroundColor Green
     if ($relaunchAfter -and (Test-Path $agyExe)) {
         Start-Process -FilePath $agyExe
     }
     return
 }
 
-# Step 1: Safe backup without overwriting an existing app.asar.bak
-if (-not (Test-Path $bakOriginal)) {
-    Copy-Item -Path $TargetAsar -Destination $bakOriginal -Force
-    Write-Host "[1/3] Created backup: $bakOriginal" -ForegroundColor Green
+# Step 1: Safe, idempotent backup (NEVER back up an already-patched app.asar)
+if ($currentInfo.patched) {
+    Write-Host "[1/3] Current app.asar (v$($currentInfo.appVersion)) is already patched; preserving existing clean backup untouched." -ForegroundColor Green
 } else {
-    Copy-Item -Path $TargetAsar -Destination $bakPreHotkeys -Force
-    Write-Host "[1/3] Preserved existing app.asar.bak; created pre-hotkeys backup: $bakPreHotkeys" -ForegroundColor Green
+    $chosenBackupPath = $null
+    if (-not (Test-Path $bakOriginal)) {
+        $chosenBackupPath = $bakOriginal
+        Copy-Item -Path $TargetAsar -Destination $bakOriginal -Force
+        Write-Host "[1/3] Created clean backup (v$($currentInfo.appVersion)): $bakOriginal" -ForegroundColor Green
+    } else {
+        $chosenBackupPath = $bakPreHotkeys
+        Copy-Item -Path $TargetAsar -Destination $bakPreHotkeys -Force
+        Write-Host "[1/3] Preserved existing app.asar.bak; created clean pre-hotkeys backup (v$($currentInfo.appVersion)): $bakPreHotkeys" -ForegroundColor Green
+    }
+    $metaObj = [ordered]@{
+        appVersion     = $currentInfo.appVersion
+        backupFile     = (Split-Path -Leaf $chosenBackupPath)
+        originalSha256 = $currentInfo.sha256
+    }
+    $metaJson = ($metaObj | ConvertTo-Json -Depth 3) + "`n"
+    [System.IO.File]::WriteAllText($metaPath, $metaJson, (New-Object System.Text.UTF8Encoding($false)))
 }
 
 # Step 2 & 3: Patch dist/preload.js inside app.asar using pure Node.js

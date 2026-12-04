@@ -1,0 +1,185 @@
+name: Windows CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  regression-tests:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: powershell
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: PowerShell 5.1 AST, BOM, and ASCII audit
+        run: |
+          $ErrorActionPreference = "Stop"
+          Write-Host "PowerShell Version: $($PSVersionTable.PSVersion)"
+          Get-ChildItem -Recurse -Filter "*.ps1" | ForEach-Object {
+            $bytes = [System.IO.File]::ReadAllBytes($_.FullName)
+            $hasBom = ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF)
+            if ($hasBom) { throw "UTF-8 BOM detected in $($_.FullName)" }
+            $txt = [System.IO.File]::ReadAllText($_.FullName, [System.Text.Encoding]::UTF8)
+            $nonAscii = [regex]::Matches($txt, '[^\x00-\x7F]').Count
+            if ($nonAscii -gt 0) { throw "Non-ASCII characters ($nonAscii) detected in $($_.FullName)" }
+            $t = $null; $e = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$t, [ref]$e)
+            if ($e.Count -gt 0) { throw "AST parse error(s) in $($_.FullName): $($e -join '; ')" }
+            Write-Host "PASS: $($_.Name) (NoBOM, ASCII, 0 AST errors)"
+          }
+
+          # Simulate irm | iex in Windows PowerShell 5.1
+          $raw = [System.IO.File]::ReadAllText((Resolve-Path ".\install.ps1"))
+          function Read-Host { return "Q" }
+          Invoke-Expression $raw
+          Write-Host "PASS: irm | iex simulation completed cleanly"
+
+      - name: Antigravity install -> reinstall -> restore byte-exact regression test
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tmp = Join-Path $env:RUNNER_TEMP "ci-antigravity"
+          New-Item -ItemType Directory -Path $tmp -Force | Out-Null
+
+          $makeAsarJs = @'
+          const fs = require("fs");
+          const crypto = require("crypto");
+          const outPath = process.argv[2];
+          const appVer = process.argv[3] || "2.37.0";
+
+          function integrity(buf) {
+            const h = crypto.createHash("sha256").update(buf).digest("hex");
+            return { algorithm: "SHA256", hash: h, blockSize: 4194304, blocks: [h] };
+          }
+
+          const pkgBuf = Buffer.from(JSON.stringify({ name: "antigravity", version: appVer }, null, 2) + "\n", "utf8");
+          const preloadBuf = Buffer.from('"use strict";\n// synthetic preload\n', "utf8");
+          const header = {
+            files: {
+              "package.json": { size: pkgBuf.length, offset: "0", integrity: integrity(pkgBuf) },
+              "dist": {
+                files: {
+                  "preload.js": { size: preloadBuf.length, offset: String(pkgBuf.length), integrity: integrity(preloadBuf) }
+                }
+              }
+            }
+          };
+          const jsonBuf = Buffer.from(JSON.stringify(header), "utf8");
+          const pad = (4 - (jsonBuf.length % 4)) % 4;
+          const aligned = jsonBuf.length + pad;
+          const prefix = Buffer.alloc(16);
+          prefix.writeUInt32LE(4, 0);
+          prefix.writeUInt32LE(8 + aligned, 4);
+          prefix.writeUInt32LE(4 + aligned, 8);
+          prefix.writeUInt32LE(jsonBuf.length, 12);
+          fs.writeFileSync(outPath, Buffer.concat([prefix, jsonBuf, Buffer.alloc(pad), pkgBuf, preloadBuf]));
+          '@
+          $mkScript = Join-Path $tmp "make-asar.js"
+          [System.IO.File]::WriteAllText($mkScript, $makeAsarJs, (New-Object System.Text.UTF8Encoding($false)))
+
+          $asar = Join-Path $tmp "app.asar"
+          node $mkScript $asar "2.37.0"
+          $origHash = (Get-FileHash $asar -Algorithm SHA256).Hash
+
+          # Install #1
+          & .\antigravity\patch_antigravity.ps1 -TargetAsar $asar -NoLaunch
+          $patchedHash1 = (Get-FileHash $asar -Algorithm SHA256).Hash
+          if ($patchedHash1 -eq $origHash) { throw "Install #1 did not modify app.asar" }
+
+          # Re-install #2 (must NOT overwrite clean backup with patched app.asar)
+          & .\antigravity\patch_antigravity.ps1 -TargetAsar $asar -ModelKey "alt+m" -NoLaunch
+
+          # Restore -> must match original unpatched bytes 100%
+          & .\antigravity\patch_antigravity.ps1 -TargetAsar $asar -NoLaunch -Restore
+          $restoredHash = (Get-FileHash $asar -Algorithm SHA256).Hash
+          if ($restoredHash -ne $origHash) {
+            throw "Byte mismatch after install -> reinstall -> restore! Expected $origHash, got $restoredHash"
+          }
+          Write-Host "PASS: Antigravity install -> reinstall -> restore is byte-for-byte identical"
+
+          # Version guard test: simulate app auto-update to 2.38.0 -> -Restore must refuse old 2.37.0 backup
+          node $mkScript $asar "2.38.0"
+          $v238Hash = (Get-FileHash $asar -Algorithm SHA256).Hash
+          $blocked = $false
+          try {
+            & .\antigravity\patch_antigravity.ps1 -TargetAsar $asar -NoLaunch -Restore
+          } catch {
+            if ($_.Exception.Message -like "*Version mismatch*") { $blocked = $true }
+            else { throw }
+          }
+          if (-not $blocked) { throw "Version guard failed to block restoring v2.37.0 backup over v2.38.0" }
+          if ((Get-FileHash $asar -Algorithm SHA256).Hash -ne $v238Hash) { throw "v2.38.0 app.asar was modified on blocked restore" }
+          Write-Host "PASS: Antigravity version guard blocked cross-version restore"
+
+      - name: OpenCode TUI & Desktop install -> reinstall -> restore regression test
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tmp = Join-Path $env:RUNNER_TEMP "ci-opencode"
+          New-Item -ItemType Directory -Path $tmp -Force | Out-Null
+
+          # 1. OpenCode TUI: preserve pre-existing model.list + post-install user edits, remove installer-added fields
+          $tuiCfg = Join-Path $tmp "tui"
+          New-Item -ItemType Directory -Path $tuiCfg -Force | Out-Null
+          $seedCli = @'
+          // User JSONC config with custom model.list
+          {
+            "keybinds": {
+              "model.list": "ctrl+m",
+              "custom.keep": "ctrl+k",
+            },
+          }
+          '@
+          [System.IO.File]::WriteAllText((Join-Path $tuiCfg "cli.json"), $seedCli, (New-Object System.Text.UTF8Encoding($true)))
+
+          # Install #1 & Re-install #2
+          & .\opencode\tui\install_opencode_tui.ps1 -ConfigDir $tuiCfg
+          & .\opencode\tui\install_opencode_tui.ps1 -ConfigDir $tuiCfg -ModelKey "alt+m"
+
+          # Simulate user editing another key AFTER install
+          $mid = Get-Content (Join-Path $tuiCfg "cli.json") -Raw | ConvertFrom-Json
+          $mid.keybinds | Add-Member -NotePropertyName "user.after" -NotePropertyValue "ctrl+j"
+          [System.IO.File]::WriteAllText((Join-Path $tuiCfg "cli.json"), ($mid | ConvertTo-Json -Depth 5) + "`n", (New-Object System.Text.UTF8Encoding($false)))
+
+          # Restore
+          & .\opencode\tui\install_opencode_tui.ps1 -ConfigDir $tuiCfg -Restore
+          $after = Get-Content (Join-Path $tuiCfg "cli.json") -Raw | ConvertFrom-Json
+          if ($after.keybinds."model.list" -ne "ctrl+m") { throw "Original model.list was not restored (got: $($after.keybinds.'model.list'))" }
+          if ($after.keybinds."custom.keep" -ne "ctrl+k") { throw "Pre-existing custom.keep was lost" }
+          if ($after.keybinds."user.after" -ne "ctrl+j") { throw "Post-install user.after was lost" }
+          if ($null -ne $after.keybinds."variant.cycle") { throw "Installer-added variant.cycle was not removed" }
+          if ($null -ne $after.plugins) { throw "Installer-added empty plugins array was not cleaned up" }
+          Write-Host "PASS: OpenCode TUI install -> reinstall -> restore preserved all user settings"
+
+          # 2. OpenCode Desktop: completely blank directory -> install -> reinstall -> restore
+          $deskCfg = Join-Path $tmp "desktop-blank\.config\opencode"
+          & .\opencode\desktop\install_opencode_desktop.ps1 -ConfigDir $deskCfg
+          & .\opencode\desktop\install_opencode_desktop.ps1 -ConfigDir $deskCfg -ModelKey "alt+m"
+          node --check (Join-Path $deskCfg "desktop-variant-hotkeys\gui-experimental.cjs")
+          & .\opencode\desktop\install_opencode_desktop.ps1 -ConfigDir $deskCfg -Restore
+          $deskObj = Get-Content (Join-Path $deskCfg "opencode.json") -Raw | ConvertFrom-Json
+          if ($deskObj.plugins -contains "./desktop-variant-hotkeys") { throw "Desktop plugin entry was not removed" }
+          Write-Host "PASS: OpenCode Desktop blank env install -> reinstall -> restore"
+
+      - name: Codex experimental installer & restore test
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tmp = Join-Path $env:RUNNER_TEMP "ci-codex"
+          $codexHome = Join-Path $tmp ".codex"
+          $skillDir = Join-Path $tmp ".agents\skills\thinking-hotkeys"
+          & .\codex\install_codex.ps1 -CodexHome $codexHome -AgentsSkillsDir $skillDir
+          if ((Get-ChildItem $codexHome -Filter "effort-*.config.toml").Count -ne 4) { throw "Expected 4 Codex profiles" }
+          if (-not (Test-Path (Join-Path $skillDir "SKILL.md"))) { throw "SKILL.md not installed" }
+          & .\codex\install_codex.ps1 -CodexHome $codexHome -AgentsSkillsDir $skillDir -Restore
+          if ((Get-ChildItem $codexHome -Filter "effort-*.config.toml").Count -ne 0) { throw "Codex profiles not cleaned" }
+          if (Test-Path $skillDir) { throw "Codex skill dir not removed" }
+          Write-Host "PASS: Codex install & restore"

@@ -34,6 +34,7 @@ if (-not $nodeCmd) {
 $pluginDir = Join-Path $ConfigDir "variant-hotkeys"
 $cliJsonPath = Join-Path $ConfigDir "cli.json"
 $backupPath = "$cliJsonPath.bak-before-tui-hotkeys"
+$statePath = Join-Path $pluginDir "restore-state.json"
 $pluginEntry = "./variant-hotkeys"
 
 $jsoncHelper = @'
@@ -110,34 +111,69 @@ function parseJsonc(raw) {
 '@
 
 if ($Restore) {
-    if (Test-Path $pluginDir) {
-        Remove-Item -Path $pluginDir -Recurse -Force
-        Write-Host "[OK] Removed plugin directory: $pluginDir" -ForegroundColor Green
-    }
     if (Test-Path $cliJsonPath) {
         $removeJs = $jsoncHelper + @'
 
 const fs = require("fs");
 const p = process.argv[2];
 const entry = process.argv[3];
+const statePath = process.argv[4];
 const data = parseJsonc(fs.readFileSync(p, "utf8"));
+let state = null;
+if (statePath && fs.existsSync(statePath)) {
+  try {
+    state = JSON.parse(fs.readFileSync(statePath, "utf8").replace(/^\uFEFF/, ""));
+  } catch (_) {}
+}
+
 if (Array.isArray(data.plugins)) {
-  data.plugins = data.plugins.filter((x) => x !== entry);
+  if (!state || !state.pluginExisted) {
+    data.plugins = data.plugins.filter((x) => x !== entry);
+  }
+  if (state && !state.pluginsExisted && data.plugins.length === 0) {
+    delete data.plugins;
+  }
 }
-if (data.keybinds && data.keybinds["model.list"]) {
-  delete data.keybinds["model.list"];
+
+if (data.keybinds && typeof data.keybinds === "object") {
+  if (state && state.modelList) {
+    if (state.modelList.existed) {
+      data.keybinds["model.list"] = state.modelList.value;
+    } else {
+      delete data.keybinds["model.list"];
+    }
+  } else if (data.keybinds["model.list"]) {
+    delete data.keybinds["model.list"];
+  }
+
+  if (state && state.variantCycle) {
+    if (state.variantCycle.existed) {
+      data.keybinds["variant.cycle"] = state.variantCycle.value;
+    } else if (state.variantCycle.addedByInstaller) {
+      delete data.keybinds["variant.cycle"];
+    }
+  }
+
+  if (state && !state.keybindsExisted && Object.keys(data.keybinds).length === 0) {
+    delete data.keybinds;
+  }
 }
+
 fs.writeFileSync(p, JSON.stringify(data, null, 2) + "\n", "utf8");
 '@
         $tmp = Join-Path $env:TEMP ("oc_tui_restore_" + [guid]::NewGuid().ToString("N") + ".js")
         try {
             [System.IO.File]::WriteAllText($tmp, $removeJs, (New-Object System.Text.UTF8Encoding($false)))
-            & $nodeCmd.Source $tmp $cliJsonPath $pluginEntry
+            & $nodeCmd.Source $tmp $cliJsonPath $pluginEntry $statePath
             if ($LASTEXITCODE -ne 0) { throw "Failed to update cli.json" }
-            Write-Host "[OK] Cleaned $pluginEntry and model.list binding from $cliJsonPath" -ForegroundColor Green
+            Write-Host "[OK] Restored cli.json keybinds and removed $pluginEntry in $cliJsonPath" -ForegroundColor Green
         } finally {
             Remove-Item $tmp -Force -ErrorAction SilentlyContinue
         }
+    }
+    if (Test-Path $pluginDir) {
+        Remove-Item -Path $pluginDir -Recurse -Force
+        Write-Host "[OK] Removed plugin directory: $pluginDir" -ForegroundColor Green
     }
     return
 }
@@ -202,10 +238,34 @@ const fs = require("fs");
 const p = process.argv[2];
 const entry = process.argv[3];
 const modelKey = process.argv[4];
+const statePath = process.argv[5];
+const cliJsonExisted = fs.existsSync(p);
 let data = {};
-if (fs.existsSync(p)) {
+if (cliJsonExisted) {
   data = parseJsonc(fs.readFileSync(p, "utf8"));
 }
+
+const hadKeybinds = Boolean(data.keybinds && typeof data.keybinds === "object");
+const hadPlugins = Array.isArray(data.plugins);
+const hadPluginEntry = hadPlugins && data.plugins.includes(entry);
+const hadModelList = hadKeybinds && Object.prototype.hasOwnProperty.call(data.keybinds, "model.list");
+const origModelList = hadModelList ? data.keybinds["model.list"] : null;
+const hadVariantCycle = hadKeybinds && Object.prototype.hasOwnProperty.call(data.keybinds, "variant.cycle");
+const origVariantCycle = hadVariantCycle ? data.keybinds["variant.cycle"] : null;
+
+// Persist pre-install state ONLY once so re-installs never overwrite original user values
+if (statePath && !fs.existsSync(statePath)) {
+  const state = {
+    cliJsonExisted,
+    keybindsExisted: hadKeybinds,
+    pluginsExisted: hadPlugins,
+    pluginExisted: hadPluginEntry,
+    modelList: { existed: hadModelList, value: origModelList },
+    variantCycle: { existed: hadVariantCycle, value: origVariantCycle, addedByInstaller: !hadVariantCycle }
+  };
+  fs.writeFileSync(statePath, JSON.stringify(state, null, 2) + "\n", "utf8");
+}
+
 if (!data.keybinds || typeof data.keybinds !== "object") {
   data.keybinds = {};
 }
@@ -225,7 +285,7 @@ fs.writeFileSync(p, JSON.stringify(data, null, 2) + "\n", "utf8");
 $tmpMerge = Join-Path $env:TEMP ("oc_tui_merge_" + [guid]::NewGuid().ToString("N") + ".js")
 try {
     [System.IO.File]::WriteAllText($tmpMerge, $mergeJs, (New-Object System.Text.UTF8Encoding($false)))
-    & $nodeCmd.Source $tmpMerge $cliJsonPath $pluginEntry ($ModelKey.ToLower().Trim())
+    & $nodeCmd.Source $tmpMerge $cliJsonPath $pluginEntry ($ModelKey.ToLower().Trim()) $statePath
     if ($LASTEXITCODE -ne 0) { throw "Failed to merge cli.json" }
 } finally {
     Remove-Item $tmpMerge -Force -ErrorAction SilentlyContinue

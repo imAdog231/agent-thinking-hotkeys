@@ -201,26 +201,70 @@ try {
         }
     }
 
+    $summaryRows = @()
     if ($Target -eq "All") {
         $allTargets = @("Antigravity", "OpenCodeDesktop", "OpenCodeTUI", "Codex")
         foreach ($t in $allTargets) {
             Write-Host ""
             Write-Host ">>> Running target: $t" -ForegroundColor Magenta
+            if ($t -eq "Antigravity") {
+                $defaultAsar = Join-Path $env:LOCALAPPDATA "Programs\Antigravity\resources\app.asar"
+                if (-not (Test-Path $defaultAsar)) {
+                    Write-Host "[SKIP] Antigravity app.asar not found at $defaultAsar" -ForegroundColor DarkYellow
+                    $summaryRows += [PSCustomObject]@{ Target = $t; Status = "SKIPPED"; Detail = "Antigravity not installed" }
+                    continue
+                }
+            }
             try {
                 Invoke-Target $t
+                $summaryRows += [PSCustomObject]@{ Target = $t; Status = "SUCCESS"; Detail = "" }
             } catch {
-                Write-Warning "Target '$t' skipped or encountered an error: $($_.Exception.Message)"
+                $msg = $_.Exception.Message
+                Write-Warning "Target '$t' failed: $msg"
+                $summaryRows += [PSCustomObject]@{ Target = $t; Status = "FAILED"; Detail = $msg }
             }
         }
         Write-Host ""
         Write-Host ">>> Syncing cross-tool Agent Skills" -ForegroundColor Magenta
-        Install-CrossToolSkills
+        try {
+            Install-CrossToolSkills
+            $summaryRows += [PSCustomObject]@{ Target = "AgentSkills"; Status = "SUCCESS"; Detail = "" }
+        } catch {
+            $msg = $_.Exception.Message
+            Write-Warning "AgentSkills failed: $msg"
+            $summaryRows += [PSCustomObject]@{ Target = "AgentSkills"; Status = "FAILED"; Detail = $msg }
+        }
     } else {
-        Invoke-Target $Target
+        try {
+            Invoke-Target $Target
+            $summaryRows += [PSCustomObject]@{ Target = $Target; Status = "SUCCESS"; Detail = "" }
+        } catch {
+            $msg = $_.Exception.Message
+            Write-Warning "Target '$Target' failed: $msg"
+            $summaryRows += [PSCustomObject]@{ Target = $Target; Status = "FAILED"; Detail = $msg }
+        }
     }
 
     Write-Host ""
-    Write-Host "Done." -ForegroundColor Green
+    Write-Host "=== Summary ===" -ForegroundColor Cyan
+    foreach ($row in $summaryRows) {
+        $color = switch ($row.Status) {
+            "SUCCESS" { "Green" }
+            "SKIPPED" { "Yellow" }
+            default   { "Red" }
+        }
+        $suffix = if ($row.Detail) { " ($($row.Detail))" } else { "" }
+        Write-Host ("  {0,-16} : {1}{2}" -f $row.Target, $row.Status, $suffix) -ForegroundColor $color
+    }
+
+    $failedCount = @($summaryRows | Where-Object { $_.Status -eq "FAILED" }).Count
+    if ($failedCount -gt 0) {
+        $global:LASTEXITCODE = 1
+        Write-Error "$failedCount target(s) failed. See summary above."
+        if (-not [string]::IsNullOrWhiteSpace($scriptPath)) {
+            exit 1
+        }
+    }
 } finally {
     if ($tempBootstrapDir -and (Test-Path $tempBootstrapDir)) {
         Remove-Item -Path $tempBootstrapDir -Recurse -Force -ErrorAction SilentlyContinue

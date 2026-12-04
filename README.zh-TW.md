@@ -2,8 +2,9 @@
 
 # Agent Thinking Hotkeys
 
-單手快捷鍵（`Alt+Q` / `Alt+1~4`）統一切換 **Antigravity 2.0**、**OpenCode** 與 **OpenAI Codex** 的模型與思考深度，無須安裝任何外部巨集工具。
+單手快捷鍵（`Alt+Q` / `Alt+1~4`）快速切換 **Antigravity 2.0** 與 **OpenCode** 模型及思考深度，並提供 **OpenAI Codex** 實驗性 CLI Profiles 與 Skill 支援 — 免安裝外部巨集工具。
 
+[![Windows CI](https://github.com/imAdog231/agent-thinking-hotkeys/actions/workflows/ci.yml/badge.svg)](https://github.com/imAdog231/agent-thinking-hotkeys/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Platform: Windows PowerShell](https://img.shields.io/badge/Platform-Windows%20PowerShell-0078D6.svg)](https://github.com/imAdog231/agent-thinking-hotkeys)
 
@@ -21,6 +22,8 @@
 
 **前置需求：** Windows PowerShell 5.1+（或 PowerShell 7+）與 Node.js v18+。
 
+**方式 A — 一行快速安裝**
+
 ```powershell
 # 互動式安裝選單（自動於 %TEMP% 下載執行並於結束後清理）
 irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/install.ps1 | iex
@@ -28,6 +31,17 @@ irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/inst
 # 一行還原／移除全部設定
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/install.ps1))) -Target All -Restore
 ```
+
+**方式 B — Inspect first（先看再跑，建議注重安全審查的使用者）**
+
+```powershell
+git clone https://github.com/imAdog231/agent-thinking-hotkeys.git
+cd agent-thinking-hotkeys
+# 檢視 install.ps1 與對應腳本內容後再執行：
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+*（亦可直接下載 [main 分支 ZIP 壓縮檔](https://github.com/imAdog231/agent-thinking-hotkeys/archive/refs/heads/main.zip)，解壓審閱後執行 `.\install.ps1`。）*
 
 ---
 
@@ -47,12 +61,12 @@ irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/inst
 
 ## 支援工具一覽
 
-| 目標工具 | 狀態 | 實作機制 | 軟體更新後 |
-| :--- | :--- | :--- | :--- |
-| **Antigravity 2.0 Desktop** | ✅ 已實測 | ASAR Patch | 需重跑腳本 |
-| **OpenCode Desktop** | ✅ 已實測 | 原生 GUI 外掛 | 自動保留 |
-| **OpenCode TUI (CLI)** | ✅ 已實測 | 原生 TUI 外掛 | 自動保留 |
-| **OpenAI Codex** | 🧪 實驗性 | CLI Profiles + Skill | 自動保留 |
+| 目標工具 | 狀態（實測版本） | 原生 `Alt+Q` / `Alt+1–4` 支援 | 實作機制 | 軟體更新後 |
+| :--- | :--- | :--- | :--- | :--- |
+| **Antigravity 2.0** | ✅ 已實測（`v2.37.0`） | ✅ 支援 | ASAR Patch | 需重跑腳本 |
+| **OpenCode Desktop** | ✅ 已實測（`V2`） | ✅ 支援 | 原生 GUI 外掛 | 自動保留 |
+| **OpenCode TUI** | ✅ 已實測（`V2`） | ✅ 支援 | 原生 TUI 外掛 | 自動保留 |
+| **OpenAI Codex** | 🧪 實驗性 | CLI Profiles + `/model` + Skill | TOML + Skill | 自動保留 |
 
 <details>
 <summary><strong>底層實作細節（點擊展開）</strong></summary>

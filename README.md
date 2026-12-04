@@ -2,8 +2,9 @@
 
 # Agent Thinking Hotkeys
 
-One-hand keyboard shortcuts (`Alt+Q` / `Alt+1~4`) to switch models and reasoning effort across **Antigravity 2.0**, **OpenCode**, and **OpenAI Codex** — no external macro tools required.
+One-hand keyboard shortcuts (`Alt+Q` / `Alt+1~4`) to switch models and reasoning effort in **Antigravity 2.0** & **OpenCode**, plus experimental CLI profile & skill support for **OpenAI Codex** — no external macro tools required.
 
+[![Windows CI](https://github.com/imAdog231/agent-thinking-hotkeys/actions/workflows/ci.yml/badge.svg)](https://github.com/imAdog231/agent-thinking-hotkeys/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Platform: Windows PowerShell](https://img.shields.io/badge/Platform-Windows%20PowerShell-0078D6.svg)](https://github.com/imAdog231/agent-thinking-hotkeys)
 
@@ -21,6 +22,8 @@ One-hand keyboard shortcuts (`Alt+Q` / `Alt+1~4`) to switch models and reasoning
 
 **Prerequisites:** Windows PowerShell 5.1+ (or PowerShell 7+) and Node.js v18+.
 
+**Option A — Fast One-Line Install**
+
 ```powershell
 # Interactive install menu (downloads to %TEMP% and cleans up automatically)
 irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/install.ps1 | iex
@@ -28,6 +31,17 @@ irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/inst
 # One-line restore / uninstall all targets
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/install.ps1))) -Target All -Restore
 ```
+
+**Option B — Inspect First (Recommended if you prefer reviewing scripts before running)**
+
+```powershell
+git clone https://github.com/imAdog231/agent-thinking-hotkeys.git
+cd agent-thinking-hotkeys
+# Inspect install.ps1 and target scripts, then run:
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+*(Or download the [main branch ZIP](https://github.com/imAdog231/agent-thinking-hotkeys/archive/refs/heads/main.zip), extract, inspect, and run `.\install.ps1`.)*
 
 ---
 
@@ -47,12 +61,12 @@ All bindings can be customized via `-ModelKey` and `-Tier1Key` .. `-Tier4Key`.
 
 ## Supported Tools
 
-| Tool | Status | Mechanism | After App Update |
-| :--- | :--- | :--- | :--- |
-| **Antigravity 2.0 Desktop** | ✅ Verified | ASAR Patch | Re-run script |
-| **OpenCode Desktop** | ✅ Verified | Native GUI Plugin | Persists |
-| **OpenCode TUI (CLI)** | ✅ Verified | Native TUI Plugin | Persists |
-| **OpenAI Codex** | 🧪 Experimental | CLI Profiles + Skill | Persists |
+| Tool | Status (Tested Version) | Native `Alt+Q` / `Alt+1-4` | Mechanism | After Update |
+| :--- | :--- | :--- | :--- | :--- |
+| **Antigravity 2.0** | ✅ Verified (`v2.37.0`) | ✅ Yes | ASAR Patch | Re-run script |
+| **OpenCode Desktop** | ✅ Verified (`V2`) | ✅ Yes | Native GUI Plugin | Persists |
+| **OpenCode TUI** | ✅ Verified (`V2`) | ✅ Yes | Native TUI Plugin | Persists |
+| **OpenAI Codex** | 🧪 Experimental | CLI Profiles + `/model` + Skill | TOML + Skill | Persists |
 
 <details>
 <summary><strong>How it works under the hood</strong></summary>
