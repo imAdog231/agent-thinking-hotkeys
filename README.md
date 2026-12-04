@@ -22,26 +22,28 @@ One-hand keyboard shortcuts (`Alt+Q` / `Alt+1~4`) to switch models and reasoning
 
 **Prerequisites:** Windows PowerShell 5.1+ (or PowerShell 7+) and Node.js v18+.
 
-**Option A — Fast One-Line Install**
+**Option A — Download Tested Release (Recommended)**
+
+Download `Source code (zip)` from the [Latest Release](https://github.com/imAdog231/agent-thinking-hotkeys/releases/latest), extract, inspect the scripts, and run:
 
 ```powershell
-# Interactive install menu (downloads to %TEMP% and cleans up automatically)
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+*(Or clone via `git clone https://github.com/imAdog231/agent-thinking-hotkeys.git`.)*
+
+**Option B — Fast One-Line Remote Install**
+
+```powershell
+# Interactive install menu from main (downloads to %TEMP% and cleans up automatically)
 irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/install.ps1 | iex
+
+# Pin a specific tested release tag (e.g. v1.0.1)
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/v1.0.1/install.ps1))) -Ref v1.0.1
 
 # One-line restore / uninstall all targets
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/install.ps1))) -Target All -Restore
 ```
-
-**Option B — Inspect First (Recommended if you prefer reviewing scripts before running)**
-
-```powershell
-git clone https://github.com/imAdog231/agent-thinking-hotkeys.git
-cd agent-thinking-hotkeys
-# Inspect install.ps1 and target scripts, then run:
-powershell -ExecutionPolicy Bypass -File .\install.ps1
-```
-
-*(Or download the [main branch ZIP](https://github.com/imAdog231/agent-thinking-hotkeys/archive/refs/heads/main.zip), extract, inspect, and run `.\install.ps1`.)*
 
 ---
 

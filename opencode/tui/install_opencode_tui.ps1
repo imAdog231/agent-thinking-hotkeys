@@ -155,14 +155,6 @@ if (data.keybinds && typeof data.keybinds === "object") {
     }
   }
 
-  if (state.variantCycle && state.variantCycle.addedByInstaller) {
-    const curCycle = data.keybinds["variant.cycle"];
-    const matchesWrittenCycle = written.variantCycle ? (curCycle === written.variantCycle) : true;
-    if (matchesWrittenCycle) {
-      delete data.keybinds["variant.cycle"];
-    }
-  }
-
   if (!state.keybindsExisted && Object.keys(data.keybinds).length === 0) {
     delete data.keybinds;
   }
@@ -260,8 +252,6 @@ const hadPlugins = Array.isArray(data.plugins);
 const hadPluginEntry = hadPlugins && data.plugins.includes(entry);
 const hadModelList = hadKeybinds && Object.prototype.hasOwnProperty.call(data.keybinds, "model.list");
 const origModelList = hadModelList ? data.keybinds["model.list"] : null;
-const hadVariantCycle = hadKeybinds && Object.prototype.hasOwnProperty.call(data.keybinds, "variant.cycle");
-const origVariantCycle = hadVariantCycle ? data.keybinds["variant.cycle"] : null;
 
 // Persist pre-install state once, and always update last-written values
 let state;
@@ -273,8 +263,7 @@ if (statePath && fs.existsSync(statePath)) {
     keybindsExisted: hadKeybinds,
     pluginsExisted: hadPlugins,
     pluginExisted: hadPluginEntry,
-    modelList: { existed: hadModelList, value: origModelList },
-    variantCycle: { existed: hadVariantCycle, value: origVariantCycle, addedByInstaller: !hadVariantCycle }
+    modelList: { existed: hadModelList, value: origModelList }
   };
 }
 
@@ -282,16 +271,8 @@ if (!data.keybinds || typeof data.keybinds !== "object") {
   data.keybinds = {};
 }
 data.keybinds["model.list"] = modelKey;
-let wroteVariantCycle = null;
-if (!data.keybinds["variant.cycle"]) {
-  data.keybinds["variant.cycle"] = "ctrl+t";
-  wroteVariantCycle = "ctrl+t";
-} else if (state.variantCycle && state.variantCycle.addedByInstaller) {
-  wroteVariantCycle = data.keybinds["variant.cycle"];
-}
 state.written = {
-  modelList: modelKey,
-  variantCycle: wroteVariantCycle
+  modelList: modelKey
 };
 if (statePath) {
   fs.writeFileSync(statePath, JSON.stringify(state, null, 2) + "\n", "utf8");

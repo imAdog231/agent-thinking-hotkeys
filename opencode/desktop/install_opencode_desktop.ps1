@@ -7,7 +7,9 @@
     $env:USERPROFILE\.config\opencode\desktop-variant-hotkeys\
   and registers "./desktop-variant-hotkeys" inside:
     $env:USERPROFILE\.config\opencode\opencode.json
-  No app.asar binary patching is required; the plugin survives OpenCode Desktop updates.
+  Uses manifest tracking (.thinking-hotkeys-manifest.json) so pre-existing or
+  user-modified files are never overwritten or deleted. On -Restore, unregisters
+  opencode.json first before removing installer-managed files.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File .\opencode\desktop\install_opencode_desktop.ps1
@@ -35,7 +37,59 @@ if (-not $nodeCmd) {
 $pluginDir = Join-Path $ConfigDir "desktop-variant-hotkeys"
 $configPath = Join-Path $ConfigDir "opencode.json"
 $backupPath = "$configPath.bak-before-desktop-hotkeys"
+$manifestName = ".thinking-hotkeys-manifest.json"
 $pluginEntry = "./desktop-variant-hotkeys"
+
+function Get-FileSha256([string]$Path) {
+    return (Get-FileHash -Path $Path -Algorithm SHA256).Hash.ToLower()
+}
+
+function Read-Manifest([string]$Dir) {
+    $mp = Join-Path $Dir $manifestName
+    $map = @{}
+    if (Test-Path $mp) {
+        try {
+            $raw = [System.IO.File]::ReadAllText($mp, [System.Text.Encoding]::UTF8).TrimStart([char]0xFEFF)
+            $obj = $raw | ConvertFrom-Json
+            if ($obj.files) {
+                foreach ($prop in $obj.files.PSObject.Properties) {
+                    $map[$prop.Name] = [string]$prop.Value
+                }
+            }
+        } catch {}
+    }
+    return $map
+}
+
+function Write-Manifest([string]$Dir, [hashtable]$Map) {
+    $mp = Join-Path $Dir $manifestName
+    if ($Map.Count -eq 0) {
+        if (Test-Path $mp) { Remove-Item -Path $mp -Force }
+        return
+    }
+    $ordered = [ordered]@{}
+    foreach ($k in ($Map.Keys | Sort-Object)) { $ordered[$k] = $Map[$k] }
+    $json = ([ordered]@{ managedBy = "agent-thinking-hotkeys"; files = $ordered } | ConvertTo-Json -Depth 4) + "`n"
+    [System.IO.File]::WriteAllText($mp, $json, (New-Object System.Text.UTF8Encoding($false)))
+}
+
+function Write-ManagedTextFile([string]$DestDir, [string]$FileName, [string]$Content, [hashtable]$Manifest) {
+    $dst = Join-Path $DestDir $FileName
+    if (Test-Path $dst) {
+        if (-not $Manifest.ContainsKey($FileName)) {
+            Write-Host "[SKIP] Preserved existing user file: $dst" -ForegroundColor Yellow
+            return $false
+        }
+        $curHash = Get-FileSha256 $dst
+        if ($curHash -ne $Manifest[$FileName]) {
+            Write-Host "[SKIP] Preserved user-modified file: $dst" -ForegroundColor Yellow
+            return $false
+        }
+    }
+    [System.IO.File]::WriteAllText($dst, $Content, (New-Object System.Text.UTF8Encoding($false)))
+    $Manifest[$FileName] = Get-FileSha256 $dst
+    return $true
+}
 
 $jsoncHelper = @'
 function parseJsonc(raw) {
@@ -112,10 +166,7 @@ function parseJsonc(raw) {
 '@
 
 if ($Restore) {
-    if (Test-Path $pluginDir) {
-        Remove-Item -Path $pluginDir -Recurse -Force
-        Write-Host "[OK] Removed plugin directory: $pluginDir" -ForegroundColor Green
-    }
+    # Step 1: Unregister from opencode.json FIRST so a config parse/write failure never leaves a dangling reference
     if (Test-Path $configPath) {
         $removeJs = $jsoncHelper + @'
 
@@ -132,12 +183,42 @@ fs.writeFileSync(p, JSON.stringify(data, null, 2) + "\n", "utf8");
         try {
             [System.IO.File]::WriteAllText($tmp, $removeJs, (New-Object System.Text.UTF8Encoding($false)))
             & $nodeCmd.Source $tmp $configPath $pluginEntry
-            if ($LASTEXITCODE -ne 0) { throw "Failed to update opencode.json" }
+            if ($LASTEXITCODE -ne 0) { throw "Failed to update opencode.json; plugin files were left untouched." }
             Write-Host "[OK] Unregistered $pluginEntry from $configPath" -ForegroundColor Green
         } finally {
             Remove-Item $tmp -Force -ErrorAction SilentlyContinue
         }
     }
+
+    # Step 2: Remove ONLY installer-managed unmodified files; remove directory only if completely empty
+    if (Test-Path $pluginDir) {
+        $mp = Join-Path $pluginDir $manifestName
+        if (-not (Test-Path $mp)) {
+            Write-Host "[SKIP] No installer manifest in $pluginDir; leaving existing files untouched." -ForegroundColor Yellow
+        } else {
+            $manifest = Read-Manifest $pluginDir
+            foreach ($fileName in @($manifest.Keys)) {
+                $dst = Join-Path $pluginDir $fileName
+                if (Test-Path $dst) {
+                    $curHash = Get-FileSha256 $dst
+                    if ($curHash -eq $manifest[$fileName]) {
+                        Remove-Item -Path $dst -Force
+                        Write-Host "[OK] Removed managed file: $dst" -ForegroundColor Green
+                    } else {
+                        Write-Host "[SKIP] Preserved user-modified file: $dst" -ForegroundColor Yellow
+                    }
+                }
+            }
+            Remove-Item -Path $mp -Force -ErrorAction SilentlyContinue
+            if (@(Get-ChildItem -Path $pluginDir -Force -ErrorAction SilentlyContinue).Count -eq 0) {
+                Remove-Item -Path $pluginDir -Force
+                Write-Host "[OK] Removed empty plugin directory: $pluginDir" -ForegroundColor Green
+            } else {
+                Write-Host "[INFO] Kept non-empty plugin directory: $pluginDir" -ForegroundColor DarkGray
+            }
+        }
+    }
+
     Write-Host "Restart OpenCode Desktop for changes to take effect." -ForegroundColor Yellow
     return
 }
@@ -146,7 +227,8 @@ fs.writeFileSync(p, JSON.stringify(data, null, 2) + "\n", "utf8");
 New-Item -ItemType Directory -Path $ConfigDir -Force | Out-Null
 New-Item -ItemType Directory -Path $pluginDir -Force | Out-Null
 
-# Write package.json
+$manifest = Read-Manifest $pluginDir
+
 $pkgJson = @'
 {
   "name": "local-desktop-variant-hotkeys",
@@ -156,9 +238,8 @@ $pkgJson = @'
   }
 }
 '@
-[System.IO.File]::WriteAllText((Join-Path $pluginDir "package.json"), $pkgJson.Trim() + "`n", (New-Object System.Text.UTF8Encoding($false)))
+[void](Write-ManagedTextFile $pluginDir "package.json" ($pkgJson.Trim() + "`n") $manifest)
 
-# Generate gui-experimental.cjs with customized keys
 $guiJs = @"
 const { Command, Plugin } = require("@opencode/plugin/gui")
 
@@ -210,7 +291,8 @@ exports.default = Plugin.define({
   },
 })
 "@
-[System.IO.File]::WriteAllText((Join-Path $pluginDir "gui-experimental.cjs"), $guiJs.Trim() + "`n", (New-Object System.Text.UTF8Encoding($false)))
+[void](Write-ManagedTextFile $pluginDir "gui-experimental.cjs" ($guiJs.Trim() + "`n") $manifest)
+Write-Manifest $pluginDir $manifest
 Write-Host "[1/2] Installed GUI plugin into $pluginDir" -ForegroundColor Green
 
 # Backup and merge opencode.json

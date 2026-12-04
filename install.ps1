@@ -45,11 +45,19 @@ param(
     [switch]$NoLaunch,
     [switch]$ForceClose,
     [switch]$InstallSkillOnly,
-    [string]$ZipUrl = "https://github.com/imAdog231/agent-thinking-hotkeys/archive/refs/heads/main.zip"
+    [string]$Ref = "main",
+    [string]$ZipUrl = ""
 )
 
 $ErrorActionPreference = "Stop"
 $RepoUrl = "https://github.com/imAdog231/agent-thinking-hotkeys"
+if ([string]::IsNullOrWhiteSpace($ZipUrl)) {
+    if ($Ref -match '^v\d') {
+        $ZipUrl = "$RepoUrl/archive/refs/tags/$Ref.zip"
+    } else {
+        $ZipUrl = "$RepoUrl/archive/refs/heads/$Ref.zip"
+    }
+}
 $scriptPath = $MyInvocation.MyCommand.Path
 $repoRoot = if ($scriptPath) { Split-Path -Parent $scriptPath } else { "" }
 $tempBootstrapDir = $null

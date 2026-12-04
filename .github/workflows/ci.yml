@@ -128,50 +128,76 @@ jobs:
           $tmp = Join-Path $env:RUNNER_TEMP "ci-opencode"
           New-Item -ItemType Directory -Path $tmp -Force | Out-Null
 
-          # 1. OpenCode TUI: preserve pre-existing model.list + post-install user edits, remove installer-added fields
+          # 1. OpenCode TUI: preserve pre-existing model.list + variant.cycle:false + post-install user edits
           $tuiCfg = Join-Path $tmp "tui"
           New-Item -ItemType Directory -Path $tuiCfg -Force | Out-Null
           $seedCli = @'
-          // User JSONC config with custom model.list
+          // User JSONC config with custom model.list and explicitly disabled variant.cycle
           {
             "keybinds": {
               "model.list": "ctrl+m",
+              "variant.cycle": false,
               "custom.keep": "ctrl+k",
             },
           }
           '@
           [System.IO.File]::WriteAllText((Join-Path $tuiCfg "cli.json"), $seedCli, (New-Object System.Text.UTF8Encoding($true)))
 
-          # Install #1 & Re-install #2
+          # Install #1 & verify variant.cycle stays false
           & .\opencode\tui\install_opencode_tui.ps1 -ConfigDir $tuiCfg
+          $after1 = Get-Content (Join-Path $tuiCfg "cli.json") -Raw | ConvertFrom-Json
+          if ($after1.keybinds."variant.cycle" -ne $false) { throw "Install #1 altered variant.cycle:false (got: $($after1.keybinds.'variant.cycle'))" }
+
+          # Re-install #2 & verify variant.cycle stays false
           & .\opencode\tui\install_opencode_tui.ps1 -ConfigDir $tuiCfg -ModelKey "alt+m"
+          $after2 = Get-Content (Join-Path $tuiCfg "cli.json") -Raw | ConvertFrom-Json
+          if ($after2.keybinds."variant.cycle" -ne $false) { throw "Re-install #2 altered variant.cycle:false" }
 
           # Simulate user editing another key AFTER install
-          $mid = Get-Content (Join-Path $tuiCfg "cli.json") -Raw | ConvertFrom-Json
-          $mid.keybinds | Add-Member -NotePropertyName "user.after" -NotePropertyValue "ctrl+j"
-          [System.IO.File]::WriteAllText((Join-Path $tuiCfg "cli.json"), ($mid | ConvertTo-Json -Depth 5) + "`n", (New-Object System.Text.UTF8Encoding($false)))
+          $after2.keybinds | Add-Member -NotePropertyName "user.after" -NotePropertyValue "ctrl+j"
+          [System.IO.File]::WriteAllText((Join-Path $tuiCfg "cli.json"), ($after2 | ConvertTo-Json -Depth 5) + "`n", (New-Object System.Text.UTF8Encoding($false)))
 
-          # Restore #1
+          # Restore #1 & #2 (double-restore must NOT delete original model.list or alter variant.cycle:false)
           & .\opencode\tui\install_opencode_tui.ps1 -ConfigDir $tuiCfg -Restore
-          # Restore #2 (double-restore must NOT delete original model.list!)
           & .\opencode\tui\install_opencode_tui.ps1 -ConfigDir $tuiCfg -Restore
           $after = Get-Content (Join-Path $tuiCfg "cli.json") -Raw | ConvertFrom-Json
           if ($after.keybinds."model.list" -ne "ctrl+m") { throw "Original model.list was not preserved across double-restore (got: $($after.keybinds.'model.list'))" }
+          if ($after.keybinds."variant.cycle" -ne $false) { throw "variant.cycle:false was not preserved on restore (got: $($after.keybinds.'variant.cycle'))" }
           if ($after.keybinds."custom.keep" -ne "ctrl+k") { throw "Pre-existing custom.keep was lost" }
           if ($after.keybinds."user.after" -ne "ctrl+j") { throw "Post-install user.after was lost" }
-          if ($null -ne $after.keybinds."variant.cycle") { throw "Installer-added variant.cycle was not removed" }
           if ($null -ne $after.plugins) { throw "Installer-added empty plugins array was not cleaned up" }
-          Write-Host "PASS: OpenCode TUI install -> reinstall -> double-restore preserved all user settings"
+          Write-Host "PASS: OpenCode TUI install -> reinstall -> double-restore preserved model.list and variant.cycle:false"
 
-          # 2. OpenCode Desktop: completely blank directory -> install -> reinstall -> restore
+          # 2. OpenCode Desktop: safe restore order (config first) + manifest protection
           $deskCfg = Join-Path $tmp "desktop-blank\.config\opencode"
           & .\opencode\desktop\install_opencode_desktop.ps1 -ConfigDir $deskCfg
           & .\opencode\desktop\install_opencode_desktop.ps1 -ConfigDir $deskCfg -ModelKey "alt+m"
           node --check (Join-Path $deskCfg "desktop-variant-hotkeys\gui-experimental.cjs")
+
+          # Add an extra user file in plugin dir; verify corrupted opencode.json aborts BEFORE deleting plugin files
+          $extraUserFile = Join-Path $deskCfg "desktop-variant-hotkeys\user-notes.txt"
+          [System.IO.File]::WriteAllText($extraUserFile, "keep-me", (New-Object System.Text.UTF8Encoding($false)))
+          $goodOcJson = Get-Content (Join-Path $deskCfg "opencode.json") -Raw
+          [System.IO.File]::WriteAllText((Join-Path $deskCfg "opencode.json"), "{ invalid json", (New-Object System.Text.UTF8Encoding($false)))
+          $failedAsExpected = $false
+          try {
+            & .\opencode\desktop\install_opencode_desktop.ps1 -ConfigDir $deskCfg -Restore
+          } catch {
+            $failedAsExpected = $true
+          }
+          if (-not $failedAsExpected) { throw "Desktop restore should fail on corrupted opencode.json" }
+          if (-not (Test-Path (Join-Path $deskCfg "desktop-variant-hotkeys\gui-experimental.cjs"))) {
+            throw "Desktop plugin files were deleted despite opencode.json parse failure!"
+          }
+
+          # Restore valid opencode.json -> managed files removed, extra user file preserved
+          [System.IO.File]::WriteAllText((Join-Path $deskCfg "opencode.json"), $goodOcJson, (New-Object System.Text.UTF8Encoding($false)))
           & .\opencode\desktop\install_opencode_desktop.ps1 -ConfigDir $deskCfg -Restore
           $deskObj = Get-Content (Join-Path $deskCfg "opencode.json") -Raw | ConvertFrom-Json
           if ($deskObj.plugins -contains "./desktop-variant-hotkeys") { throw "Desktop plugin entry was not removed" }
-          Write-Host "PASS: OpenCode Desktop blank env install -> reinstall -> restore"
+          if (Test-Path (Join-Path $deskCfg "desktop-variant-hotkeys\gui-experimental.cjs")) { throw "Managed gui-experimental.cjs was not removed" }
+          if (-not (Test-Path $extraUserFile)) { throw "Unmanaged user-notes.txt in plugin dir was deleted!" }
+          Write-Host "PASS: OpenCode Desktop restore order & manifest file protection"
 
       - name: Codex experimental installer & user-file protection test
         run: |

@@ -22,26 +22,28 @@
 
 **前置需求：** Windows PowerShell 5.1+（或 PowerShell 7+）與 Node.js v18+。
 
-**方式 A — 一行快速安裝**
+**方式 A — 下載已測試 Release 版本（推薦，先看再跑）**
+
+前往 [Latest Release](https://github.com/imAdog231/agent-thinking-hotkeys/releases/latest) 下載 `Source code (zip)`，解壓審閱腳本後執行：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+*（亦可透過 `git clone https://github.com/imAdog231/agent-thinking-hotkeys.git` 下載。）*
+
+**方式 B — 一行遠端快速安裝**
 
 ```powershell
 # 互動式安裝選單（自動於 %TEMP% 下載執行並於結束後清理）
 irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/install.ps1 | iex
 
+# 鎖定特定 Release 版本執行（例如 v1.0.1）
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/v1.0.1/install.ps1))) -Ref v1.0.1
+
 # 一行還原／移除全部設定
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/install.ps1))) -Target All -Restore
 ```
-
-**方式 B — Inspect first（先看再跑，建議注重安全審查的使用者）**
-
-```powershell
-git clone https://github.com/imAdog231/agent-thinking-hotkeys.git
-cd agent-thinking-hotkeys
-# 檢視 install.ps1 與對應腳本內容後再執行：
-powershell -ExecutionPolicy Bypass -File .\install.ps1
-```
-
-*（亦可直接下載 [main 分支 ZIP 壓縮檔](https://github.com/imAdog231/agent-thinking-hotkeys/archive/refs/heads/main.zip)，解壓審閱後執行 `.\install.ps1`。）*
 
 ---
 
