@@ -98,6 +98,7 @@ function Install-CrossToolSkills {
         Write-Warning "Skill file not found at $skillSrc"
         return
     }
+    $manifestName = ".thinking-hotkeys-manifest.json"
     $targets = @(
         (Join-Path $env:USERPROFILE ".agents\skills\thinking-hotkeys")
     )
@@ -108,15 +109,58 @@ function Install-CrossToolSkills {
         $targets += (Join-Path $env:USERPROFILE ".config\opencode\skills\thinking-hotkeys")
     }
     foreach ($dir in $targets) {
+        $mp = Join-Path $dir $manifestName
+        $dst = Join-Path $dir "SKILL.md"
         if ($Restore) {
-            if (Test-Path $dir) {
-                Remove-Item -Path $dir -Recurse -Force
-                Write-Host "[OK] Removed skill: $dir" -ForegroundColor Green
+            if (-not (Test-Path $dir)) { continue }
+            if (-not (Test-Path $mp)) {
+                Write-Host "[SKIP] No installer manifest in $dir; leaving existing files untouched." -ForegroundColor Yellow
+                continue
+            }
+            $managedHash = $null
+            try {
+                $mObj = ([System.IO.File]::ReadAllText($mp, [System.Text.Encoding]::UTF8).TrimStart([char]0xFEFF)) | ConvertFrom-Json
+                if ($mObj.files -and $mObj.files."SKILL.md") { $managedHash = [string]$mObj.files."SKILL.md" }
+            } catch {}
+            if ($managedHash -and (Test-Path $dst)) {
+                $curHash = (Get-FileHash -Path $dst -Algorithm SHA256).Hash.ToLower()
+                if ($curHash -eq $managedHash) {
+                    Remove-Item -Path $dst -Force
+                    Write-Host "[OK] Removed managed skill: $dst" -ForegroundColor Green
+                } else {
+                    Write-Host "[SKIP] Preserved user-modified skill: $dst" -ForegroundColor Yellow
+                }
+            }
+            Remove-Item -Path $mp -Force -ErrorAction SilentlyContinue
+            if (@(Get-ChildItem -Path $dir -Force -ErrorAction SilentlyContinue).Count -eq 0) {
+                Remove-Item -Path $dir -Force
+                Write-Host "[OK] Removed empty skill directory: $dir" -ForegroundColor Green
             }
         } else {
             New-Item -ItemType Directory -Path $dir -Force | Out-Null
-            Copy-Item -Path $skillSrc -Destination (Join-Path $dir "SKILL.md") -Force
-            Write-Host "[OK] Installed Agent Skill: $dir\SKILL.md" -ForegroundColor Green
+            $managedHash = $null
+            if (Test-Path $mp) {
+                try {
+                    $mObj = ([System.IO.File]::ReadAllText($mp, [System.Text.Encoding]::UTF8).TrimStart([char]0xFEFF)) | ConvertFrom-Json
+                    if ($mObj.files -and $mObj.files."SKILL.md") { $managedHash = [string]$mObj.files."SKILL.md" }
+                } catch {}
+            }
+            if (Test-Path $dst) {
+                if (-not $managedHash) {
+                    Write-Host "[SKIP] Preserved existing user skill file: $dst" -ForegroundColor Yellow
+                    continue
+                }
+                $curHash = (Get-FileHash -Path $dst -Algorithm SHA256).Hash.ToLower()
+                if ($curHash -ne $managedHash) {
+                    Write-Host "[SKIP] Preserved user-modified skill file: $dst" -ForegroundColor Yellow
+                    continue
+                }
+            }
+            Copy-Item -Path $skillSrc -Destination $dst -Force
+            $newHash = (Get-FileHash -Path $dst -Algorithm SHA256).Hash.ToLower()
+            $mJson = ([ordered]@{ managedBy = "agent-thinking-hotkeys"; files = [ordered]@{ "SKILL.md" = $newHash } } | ConvertTo-Json -Depth 4) + "`n"
+            [System.IO.File]::WriteAllText($mp, $mJson, (New-Object System.Text.UTF8Encoding($false)))
+            Write-Host "[OK] Installed Agent Skill: $dst" -ForegroundColor Green
         }
     }
 }
@@ -216,8 +260,14 @@ try {
                 }
             }
             try {
+                $global:AGY_LAST_TARGET_STATUS = $null
+                $global:AGY_LAST_TARGET_DETAIL = $null
                 Invoke-Target $t
-                $summaryRows += [PSCustomObject]@{ Target = $t; Status = "SUCCESS"; Detail = "" }
+                if ($global:AGY_LAST_TARGET_STATUS -eq "SKIPPED") {
+                    $summaryRows += [PSCustomObject]@{ Target = $t; Status = "SKIPPED"; Detail = [string]$global:AGY_LAST_TARGET_DETAIL }
+                } else {
+                    $summaryRows += [PSCustomObject]@{ Target = $t; Status = "SUCCESS"; Detail = "" }
+                }
             } catch {
                 $msg = $_.Exception.Message
                 Write-Warning "Target '$t' failed: $msg"
@@ -236,8 +286,14 @@ try {
         }
     } else {
         try {
+            $global:AGY_LAST_TARGET_STATUS = $null
+            $global:AGY_LAST_TARGET_DETAIL = $null
             Invoke-Target $Target
-            $summaryRows += [PSCustomObject]@{ Target = $Target; Status = "SUCCESS"; Detail = "" }
+            if ($global:AGY_LAST_TARGET_STATUS -eq "SKIPPED") {
+                $summaryRows += [PSCustomObject]@{ Target = $Target; Status = "SKIPPED"; Detail = [string]$global:AGY_LAST_TARGET_DETAIL }
+            } else {
+                $summaryRows += [PSCustomObject]@{ Target = $Target; Status = "SUCCESS"; Detail = "" }
+            }
         } catch {
             $msg = $_.Exception.Message
             Write-Warning "Target '$Target' failed: $msg"

@@ -151,15 +151,17 @@ jobs:
           $mid.keybinds | Add-Member -NotePropertyName "user.after" -NotePropertyValue "ctrl+j"
           [System.IO.File]::WriteAllText((Join-Path $tuiCfg "cli.json"), ($mid | ConvertTo-Json -Depth 5) + "`n", (New-Object System.Text.UTF8Encoding($false)))
 
-          # Restore
+          # Restore #1
+          & .\opencode\tui\install_opencode_tui.ps1 -ConfigDir $tuiCfg -Restore
+          # Restore #2 (double-restore must NOT delete original model.list!)
           & .\opencode\tui\install_opencode_tui.ps1 -ConfigDir $tuiCfg -Restore
           $after = Get-Content (Join-Path $tuiCfg "cli.json") -Raw | ConvertFrom-Json
-          if ($after.keybinds."model.list" -ne "ctrl+m") { throw "Original model.list was not restored (got: $($after.keybinds.'model.list'))" }
+          if ($after.keybinds."model.list" -ne "ctrl+m") { throw "Original model.list was not preserved across double-restore (got: $($after.keybinds.'model.list'))" }
           if ($after.keybinds."custom.keep" -ne "ctrl+k") { throw "Pre-existing custom.keep was lost" }
           if ($after.keybinds."user.after" -ne "ctrl+j") { throw "Post-install user.after was lost" }
           if ($null -ne $after.keybinds."variant.cycle") { throw "Installer-added variant.cycle was not removed" }
           if ($null -ne $after.plugins) { throw "Installer-added empty plugins array was not cleaned up" }
-          Write-Host "PASS: OpenCode TUI install -> reinstall -> restore preserved all user settings"
+          Write-Host "PASS: OpenCode TUI install -> reinstall -> double-restore preserved all user settings"
 
           # 2. OpenCode Desktop: completely blank directory -> install -> reinstall -> restore
           $deskCfg = Join-Path $tmp "desktop-blank\.config\opencode"
@@ -171,7 +173,7 @@ jobs:
           if ($deskObj.plugins -contains "./desktop-variant-hotkeys") { throw "Desktop plugin entry was not removed" }
           Write-Host "PASS: OpenCode Desktop blank env install -> reinstall -> restore"
 
-      - name: Codex experimental installer & restore test
+      - name: Codex experimental installer & user-file protection test
         run: |
           $ErrorActionPreference = "Stop"
           $tmp = Join-Path $env:RUNNER_TEMP "ci-codex"
@@ -183,4 +185,25 @@ jobs:
           & .\codex\install_codex.ps1 -CodexHome $codexHome -AgentsSkillsDir $skillDir -Restore
           if ((Get-ChildItem $codexHome -Filter "effort-*.config.toml").Count -ne 0) { throw "Codex profiles not cleaned" }
           if (Test-Path $skillDir) { throw "Codex skill dir not removed" }
-          Write-Host "PASS: Codex install & restore"
+          Write-Host "PASS: Codex clean install & restore"
+
+          # Pre-existing user files with identical names must NEVER be overwritten or deleted!
+          $codexHome2 = Join-Path $tmp "protected\.codex"
+          $skillDir2 = Join-Path $tmp "protected\.agents\skills\thinking-hotkeys"
+          New-Item -ItemType Directory -Path $codexHome2, $skillDir2 -Force | Out-Null
+          $userToml = "# USER CUSTOM PROFILE`nmodel_reasoning_effort = `"minimal`"`n"
+          $userSkill = "# USER CUSTOM SKILL`nDo not touch!`n"
+          [System.IO.File]::WriteAllText((Join-Path $codexHome2 "effort-low.config.toml"), $userToml, (New-Object System.Text.UTF8Encoding($false)))
+          [System.IO.File]::WriteAllText((Join-Path $skillDir2 "SKILL.md"), $userSkill, (New-Object System.Text.UTF8Encoding($false)))
+
+          & .\codex\install_codex.ps1 -CodexHome $codexHome2 -AgentsSkillsDir $skillDir2
+          if ((Get-Content (Join-Path $codexHome2 "effort-low.config.toml") -Raw) -ne $userToml) { throw "Pre-existing effort-low.config.toml was overwritten!" }
+          if ((Get-Content (Join-Path $skillDir2 "SKILL.md") -Raw) -ne $userSkill) { throw "Pre-existing SKILL.md was overwritten!" }
+
+          & .\codex\install_codex.ps1 -CodexHome $codexHome2 -AgentsSkillsDir $skillDir2 -Restore
+          if (-not (Test-Path (Join-Path $codexHome2 "effort-low.config.toml"))) { throw "Pre-existing effort-low.config.toml was deleted on restore!" }
+          if ((Get-Content (Join-Path $codexHome2 "effort-low.config.toml") -Raw) -ne $userToml) { throw "Pre-existing effort-low.config.toml changed on restore!" }
+          if (-not (Test-Path (Join-Path $skillDir2 "SKILL.md"))) { throw "Pre-existing SKILL.md was deleted on restore!" }
+          if ((Get-Content (Join-Path $skillDir2 "SKILL.md") -Raw) -ne $userSkill) { throw "Pre-existing SKILL.md changed on restore!" }
+          if ((Get-ChildItem $codexHome2 -Filter "effort-*.config.toml").Count -ne 1) { throw "Installer-created profiles were not cleaned up!" }
+          Write-Host "PASS: Pre-existing Codex profile & Skill files protected across install & restore"

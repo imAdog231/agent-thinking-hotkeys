@@ -112,7 +112,10 @@ function parseJsonc(raw) {
 
 if ($Restore) {
     if (Test-Path $cliJsonPath) {
-        $removeJs = $jsoncHelper + @'
+        if (-not (Test-Path $statePath)) {
+            Write-Host "[SKIP] No restore-state.json found; leaving $cliJsonPath keybinds untouched." -ForegroundColor Yellow
+        } else {
+            $removeJs = $jsoncHelper + @'
 
 const fs = require("fs");
 const p = process.argv[2];
@@ -120,55 +123,62 @@ const entry = process.argv[3];
 const statePath = process.argv[4];
 const data = parseJsonc(fs.readFileSync(p, "utf8"));
 let state = null;
-if (statePath && fs.existsSync(statePath)) {
-  try {
-    state = JSON.parse(fs.readFileSync(statePath, "utf8").replace(/^\uFEFF/, ""));
-  } catch (_) {}
+try {
+  state = JSON.parse(fs.readFileSync(statePath, "utf8").replace(/^\uFEFF/, ""));
+} catch (_) {}
+
+if (!state) {
+  console.log("SKIP: invalid restore-state.json; cli.json left untouched.");
+  process.exit(0);
 }
 
 if (Array.isArray(data.plugins)) {
-  if (!state || !state.pluginExisted) {
+  if (!state.pluginExisted) {
     data.plugins = data.plugins.filter((x) => x !== entry);
   }
-  if (state && !state.pluginsExisted && data.plugins.length === 0) {
+  if (!state.pluginsExisted && data.plugins.length === 0) {
     delete data.plugins;
   }
 }
 
+const written = state.written || {};
 if (data.keybinds && typeof data.keybinds === "object") {
-  if (state && state.modelList) {
-    if (state.modelList.existed) {
-      data.keybinds["model.list"] = state.modelList.value;
-    } else {
-      delete data.keybinds["model.list"];
+  if (state.modelList) {
+    const curModel = data.keybinds["model.list"];
+    const matchesWritten = written.modelList ? (curModel === written.modelList) : true;
+    if (matchesWritten) {
+      if (state.modelList.existed) {
+        data.keybinds["model.list"] = state.modelList.value;
+      } else {
+        delete data.keybinds["model.list"];
+      }
     }
-  } else if (data.keybinds["model.list"]) {
-    delete data.keybinds["model.list"];
   }
 
-  if (state && state.variantCycle) {
-    if (state.variantCycle.existed) {
-      data.keybinds["variant.cycle"] = state.variantCycle.value;
-    } else if (state.variantCycle.addedByInstaller) {
+  if (state.variantCycle && state.variantCycle.addedByInstaller) {
+    const curCycle = data.keybinds["variant.cycle"];
+    const matchesWrittenCycle = written.variantCycle ? (curCycle === written.variantCycle) : true;
+    if (matchesWrittenCycle) {
       delete data.keybinds["variant.cycle"];
     }
   }
 
-  if (state && !state.keybindsExisted && Object.keys(data.keybinds).length === 0) {
+  if (!state.keybindsExisted && Object.keys(data.keybinds).length === 0) {
     delete data.keybinds;
   }
 }
 
 fs.writeFileSync(p, JSON.stringify(data, null, 2) + "\n", "utf8");
 '@
-        $tmp = Join-Path $env:TEMP ("oc_tui_restore_" + [guid]::NewGuid().ToString("N") + ".js")
-        try {
-            [System.IO.File]::WriteAllText($tmp, $removeJs, (New-Object System.Text.UTF8Encoding($false)))
-            & $nodeCmd.Source $tmp $cliJsonPath $pluginEntry $statePath
-            if ($LASTEXITCODE -ne 0) { throw "Failed to update cli.json" }
-            Write-Host "[OK] Restored cli.json keybinds and removed $pluginEntry in $cliJsonPath" -ForegroundColor Green
-        } finally {
-            Remove-Item $tmp -Force -ErrorAction SilentlyContinue
+            $tmp = Join-Path $env:TEMP ("oc_tui_restore_" + [guid]::NewGuid().ToString("N") + ".js")
+            try {
+                [System.IO.File]::WriteAllText($tmp, $removeJs, (New-Object System.Text.UTF8Encoding($false)))
+                & $nodeCmd.Source $tmp $cliJsonPath $pluginEntry $statePath
+                if ($LASTEXITCODE -ne 0) { throw "Failed to update cli.json" }
+                Write-Host "[OK] Restored cli.json keybinds and removed $pluginEntry in $cliJsonPath" -ForegroundColor Green
+            } finally {
+                Remove-Item $tmp -Force -ErrorAction SilentlyContinue
+            }
         }
     }
     if (Test-Path $pluginDir) {
@@ -253,9 +263,12 @@ const origModelList = hadModelList ? data.keybinds["model.list"] : null;
 const hadVariantCycle = hadKeybinds && Object.prototype.hasOwnProperty.call(data.keybinds, "variant.cycle");
 const origVariantCycle = hadVariantCycle ? data.keybinds["variant.cycle"] : null;
 
-// Persist pre-install state ONLY once so re-installs never overwrite original user values
-if (statePath && !fs.existsSync(statePath)) {
-  const state = {
+// Persist pre-install state once, and always update last-written values
+let state;
+if (statePath && fs.existsSync(statePath)) {
+  state = JSON.parse(fs.readFileSync(statePath, "utf8").replace(/^\uFEFF/, ""));
+} else {
+  state = {
     cliJsonExisted,
     keybindsExisted: hadKeybinds,
     pluginsExisted: hadPlugins,
@@ -263,15 +276,25 @@ if (statePath && !fs.existsSync(statePath)) {
     modelList: { existed: hadModelList, value: origModelList },
     variantCycle: { existed: hadVariantCycle, value: origVariantCycle, addedByInstaller: !hadVariantCycle }
   };
-  fs.writeFileSync(statePath, JSON.stringify(state, null, 2) + "\n", "utf8");
 }
 
 if (!data.keybinds || typeof data.keybinds !== "object") {
   data.keybinds = {};
 }
 data.keybinds["model.list"] = modelKey;
+let wroteVariantCycle = null;
 if (!data.keybinds["variant.cycle"]) {
   data.keybinds["variant.cycle"] = "ctrl+t";
+  wroteVariantCycle = "ctrl+t";
+} else if (state.variantCycle && state.variantCycle.addedByInstaller) {
+  wroteVariantCycle = data.keybinds["variant.cycle"];
+}
+state.written = {
+  modelList: modelKey,
+  variantCycle: wroteVariantCycle
+};
+if (statePath) {
+  fs.writeFileSync(statePath, JSON.stringify(state, null, 2) + "\n", "utf8");
 }
 if (!Array.isArray(data.plugins)) {
   data.plugins = [];

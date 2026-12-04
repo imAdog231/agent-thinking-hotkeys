@@ -72,6 +72,8 @@ if ($isLiveAsar) {
             $ans = Read-Host "Close Antigravity now, apply changes, and relaunch? (Y/N)"
             if ($ans -notin @("Y", "y", "yes", "YES")) {
                 Write-Host "Cancelled. Please close Antigravity manually and re-run this script." -ForegroundColor Yellow
+                $global:AGY_LAST_TARGET_STATUS = "SKIPPED"
+                $global:AGY_LAST_TARGET_DETAIL = "Cancelled by user (Antigravity still running)"
                 return
             }
             Write-Host "Closing Antigravity..." -ForegroundColor Yellow
