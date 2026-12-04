@@ -199,6 +199,30 @@ jobs:
           if (-not (Test-Path $extraUserFile)) { throw "Unmanaged user-notes.txt in plugin dir was deleted!" }
           Write-Host "PASS: OpenCode Desktop restore order & manifest file protection"
 
+          # 3. Upgrade from legacy v1.0.1 (Desktop without manifest + TUI with legacy variant.cycle state)
+          $upDesk = Join-Path $tmp "upgrade-v101-desk"
+          $upDeskPlug = Join-Path $upDesk "desktop-variant-hotkeys"
+          New-Item -ItemType Directory -Path $upDeskPlug -Force | Out-Null
+          Copy-Item .\opencode\desktop\package.json (Join-Path $upDeskPlug "package.json") -Force
+          Copy-Item .\opencode\desktop\gui-experimental.cjs (Join-Path $upDeskPlug "gui-experimental.cjs") -Force
+          [System.IO.File]::WriteAllText((Join-Path $upDesk "opencode.json"), '{"plugins":["./desktop-variant-hotkeys"]}', (New-Object System.Text.UTF8Encoding($false)))
+          & .\opencode\desktop\install_opencode_desktop.ps1 -ConfigDir $upDesk -ModelKey "alt+m"
+          $upGui = Get-Content (Join-Path $upDeskPlug "gui-experimental.cjs") -Raw
+          if (-not $upGui.Contains('MODEL_KEY = "alt+m"')) { throw "v1.0.1 Desktop upgrade did not apply new ModelKey!" }
+          & .\opencode\desktop\install_opencode_desktop.ps1 -ConfigDir $upDesk -Restore
+          if (Test-Path $upDeskPlug) { throw "Upgraded v1.0.1 Desktop plugin dir was not cleaned up on restore!" }
+
+          $upTui = Join-Path $tmp "upgrade-v101-tui"
+          $upTuiPlug = Join-Path $upTui "variant-hotkeys"
+          New-Item -ItemType Directory -Path $upTuiPlug -Force | Out-Null
+          [System.IO.File]::WriteAllText((Join-Path $upTui "cli.json"), '{"keybinds":{"model.list":"alt+q","variant.cycle":"ctrl+t"},"plugins":["./variant-hotkeys"]}', (New-Object System.Text.UTF8Encoding($false)))
+          [System.IO.File]::WriteAllText((Join-Path $upTuiPlug "restore-state.json"), '{"cliJsonExisted":true,"keybindsExisted":true,"pluginsExisted":false,"pluginExisted":false,"modelList":{"existed":true,"value":"ctrl+m"},"variantCycle":{"existed":false,"value":null,"addedByInstaller":true},"written":{"modelList":"alt+q","variantCycle":"ctrl+t"}}', (New-Object System.Text.UTF8Encoding($false)))
+          & .\opencode\tui\install_opencode_tui.ps1 -ConfigDir $upTui -Restore
+          $upTuiAfter = Get-Content (Join-Path $upTui "cli.json") -Raw | ConvertFrom-Json
+          if ($upTuiAfter.keybinds."model.list" -ne "ctrl+m") { throw "v1.0.1 TUI restore did not restore model.list" }
+          if ($null -ne $upTuiAfter.keybinds."variant.cycle") { throw "v1.0.1 TUI restore did not clean legacy installer-added variant.cycle" }
+          Write-Host "PASS: v1.0.1 upgrade paths (Desktop manifest adoption & TUI legacy variant.cycle cleanup)"
+
       - name: Codex experimental installer & user-file protection test
         run: |
           $ErrorActionPreference = "Stop"

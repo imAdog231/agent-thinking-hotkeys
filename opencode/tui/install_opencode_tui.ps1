@@ -155,6 +155,13 @@ if (data.keybinds && typeof data.keybinds === "object") {
     }
   }
 
+  // Backward-compatible cleanup for legacy v1.0.1 restore-state.json that added variant.cycle
+  if (state.variantCycle && state.variantCycle.addedByInstaller && written.variantCycle) {
+    if (data.keybinds["variant.cycle"] === written.variantCycle) {
+      delete data.keybinds["variant.cycle"];
+    }
+  }
+
   if (!state.keybindsExisted && Object.keys(data.keybinds).length === 0) {
     delete data.keybinds;
   }

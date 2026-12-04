@@ -73,17 +73,35 @@ function Write-Manifest([string]$Dir, [hashtable]$Map) {
     [System.IO.File]::WriteAllText($mp, $json, (New-Object System.Text.UTF8Encoding($false)))
 }
 
-function Write-ManagedTextFile([string]$DestDir, [string]$FileName, [string]$Content, [hashtable]$Manifest) {
+function Test-IsLegacyInstallerFile([string]$Path, [string]$FileName) {
+    try {
+        $txt = [System.IO.File]::ReadAllText($Path, [System.Text.Encoding]::UTF8).TrimStart([char]0xFEFF)
+        if ($FileName -eq "package.json") {
+            return ($txt -match '"name"\s*:\s*"local-desktop-variant-hotkeys"' -and $txt -match '"\./gui-experimental"\s*:\s*"\./gui-experimental\.cjs"')
+        }
+        if ($FileName -eq "gui-experimental.cjs") {
+            return ($txt -match 'require\("@opencode/plugin/gui"\)' -and $txt -match 'id:\s*"model-picker"' -and $txt -match 'ctx\.commands\.run\("model\.choose"\)' -and $txt -match 'activeComposer\?\.setVariant')
+        }
+    } catch {}
+    return $false
+}
+
+function Write-ManagedTextFile([string]$DestDir, [string]$FileName, [string]$Content, [hashtable]$Manifest, [bool]$HadManifest) {
     $dst = Join-Path $DestDir $FileName
     if (Test-Path $dst) {
         if (-not $Manifest.ContainsKey($FileName)) {
-            Write-Host "[SKIP] Preserved existing user file: $dst" -ForegroundColor Yellow
-            return $false
-        }
-        $curHash = Get-FileSha256 $dst
-        if ($curHash -ne $Manifest[$FileName]) {
-            Write-Host "[SKIP] Preserved user-modified file: $dst" -ForegroundColor Yellow
-            return $false
+            if ((-not $HadManifest) -and (Test-IsLegacyInstallerFile $dst $FileName)) {
+                Write-Host "[INFO] Adopting legacy v1.0.x installer file into manifest: $dst" -ForegroundColor DarkGray
+            } else {
+                Write-Host "[SKIP] Preserved existing user file: $dst" -ForegroundColor Yellow
+                return $false
+            }
+        } else {
+            $curHash = Get-FileSha256 $dst
+            if ($curHash -ne $Manifest[$FileName]) {
+                Write-Host "[SKIP] Preserved user-modified file: $dst" -ForegroundColor Yellow
+                return $false
+            }
         }
     }
     [System.IO.File]::WriteAllText($dst, $Content, (New-Object System.Text.UTF8Encoding($false)))
@@ -227,6 +245,7 @@ fs.writeFileSync(p, JSON.stringify(data, null, 2) + "\n", "utf8");
 New-Item -ItemType Directory -Path $ConfigDir -Force | Out-Null
 New-Item -ItemType Directory -Path $pluginDir -Force | Out-Null
 
+$hadManifest = Test-Path (Join-Path $pluginDir $manifestName)
 $manifest = Read-Manifest $pluginDir
 
 $pkgJson = @'
@@ -238,7 +257,7 @@ $pkgJson = @'
   }
 }
 '@
-[void](Write-ManagedTextFile $pluginDir "package.json" ($pkgJson.Trim() + "`n") $manifest)
+[void](Write-ManagedTextFile $pluginDir "package.json" ($pkgJson.Trim() + "`n") $manifest $hadManifest)
 
 $guiJs = @"
 const { Command, Plugin } = require("@opencode/plugin/gui")
@@ -291,7 +310,7 @@ exports.default = Plugin.define({
   },
 })
 "@
-[void](Write-ManagedTextFile $pluginDir "gui-experimental.cjs" ($guiJs.Trim() + "`n") $manifest)
+[void](Write-ManagedTextFile $pluginDir "gui-experimental.cjs" ($guiJs.Trim() + "`n") $manifest $hadManifest)
 Write-Manifest $pluginDir $manifest
 Write-Host "[1/2] Installed GUI plugin into $pluginDir" -ForegroundColor Green
 
