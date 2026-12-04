@@ -38,8 +38,8 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 # 互動式安裝選單（自動於 %TEMP% 下載執行並於結束後清理）
 irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/install.ps1 | iex
 
-# 鎖定特定 Release 版本執行（例如 v1.0.1）
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/v1.0.1/install.ps1))) -Ref v1.0.1
+# 鎖定特定 Release 版本執行（例如 v1.0.2）
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/v1.0.2/install.ps1))) -Ref v1.0.2
 
 # 一行還原／移除全部設定
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/install.ps1))) -Target All -Restore

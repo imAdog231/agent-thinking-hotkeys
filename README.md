@@ -38,8 +38,8 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 # Interactive install menu from main (downloads to %TEMP% and cleans up automatically)
 irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/install.ps1 | iex
 
-# Pin a specific tested release tag (e.g. v1.0.1)
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/v1.0.1/install.ps1))) -Ref v1.0.1
+# Pin a specific tested release tag (e.g. v1.0.2)
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/v1.0.2/install.ps1))) -Ref v1.0.2
 
 # One-line restore / uninstall all targets
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/install.ps1))) -Target All -Restore
