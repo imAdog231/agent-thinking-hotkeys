@@ -9,6 +9,10 @@ One-hand keyboard shortcuts (`Alt+Q` / `Alt+1~4`) to switch models and reasoning
 
 **English** · [繁體中文](./README.zh-TW.md)
 
+<br><br>
+
+<img src="./assets/hotkey-map.svg" alt="Left-hand one-hand hotkeys map: Alt+Q for Model Picker, Alt+1 to Alt+4 for Thinking Depth" width="760">
+
 </div>
 
 ---
@@ -114,6 +118,9 @@ agent-thinking-hotkeys/
 ├── install.ps1                             # Unified installer / restorer
 ├── antigravity/
 │   └── patch_antigravity.ps1               # Antigravity 2.0 pure Node.js ASAR patcher
+├── assets/
+│   ├── hotkey-map.svg                      # English left-hand hotkey diagram
+│   └── hotkey-map-zh.svg                   # Traditional Chinese left-hand hotkey diagram
 ├── opencode/
 │   ├── desktop/                            # Native @opencode/plugin/gui plugin & installer
 │   └── tui/                                # Native @opencode/plugin/tui plugin & installer

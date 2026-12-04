@@ -9,6 +9,10 @@
 
 [English](./README.md) · **繁體中文**
 
+<br><br>
+
+<img src="./assets/hotkey-map-zh.svg" alt="左手單手快捷鍵示意圖：Alt+Q 切換模型，Alt+1 至 Alt+4 切換四段思考深度" width="760">
+
 </div>
 
 ---
@@ -114,6 +118,9 @@ agent-thinking-hotkeys/
 ├── install.ps1                             # 統一安裝／還原入口
 ├── antigravity/
 │   └── patch_antigravity.ps1               # Antigravity 2.0 純 Node.js ASAR 修補腳本
+├── assets/
+│   ├── hotkey-map.svg                      # 英文版左手快捷鍵示意圖
+│   └── hotkey-map-zh.svg                   # 繁體中文版左手快捷鍵示意圖
 ├── opencode/
 │   ├── desktop/                            # 原生 @opencode/plugin/gui 外掛與安裝腳本
 │   └── tui/                                # 原生 @opencode/plugin/tui 外掛與安裝腳本

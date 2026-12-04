@@ -1,0 +1,235 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 280" width="760" height="280" role="img" aria-label="左手單手快捷鍵示意圖：Alt+Q 切換模型，Alt+1 至 Alt+4 切換低、中、高、超高思考深度">
+  <defs>
+    <linearGradient id="cardBgZh" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#11161f"/>
+      <stop offset="100%" stop-color="#0d1117"/>
+    </linearGradient>
+    <linearGradient id="tierBarZh" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#3fb950"/>
+      <stop offset="33%" stop-color="#e3b341"/>
+      <stop offset="66%" stop-color="#f0883e"/>
+      <stop offset="100%" stop-color="#f778ba"/>
+    </linearGradient>
+    <filter id="glowBlueZh" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="0" stdDeviation="3" flood-color="#58a6ff" flood-opacity="0.35"/>
+    </filter>
+    <filter id="glowAltZh" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="0" stdDeviation="2.5" flood-color="#e6edf3" flood-opacity="0.25"/>
+    </filter>
+  </defs>
+
+  <style>
+    text { font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans TC", "Microsoft JhengHei", sans-serif; }
+    .k-muted { fill: #161b22; stroke: #262c36; stroke-width: 1; }
+    .k-dim { fill: #12161d; stroke: #21262d; stroke-width: 1; }
+    .t-muted { fill: #6e7681; font-size: 13px; font-weight: 500; text-anchor: middle; }
+    .t-dim { fill: #484f58; font-size: 12px; font-weight: 500; text-anchor: middle; }
+    .t-key { font-size: 16px; font-weight: 700; text-anchor: middle; }
+    .t-sub { font-size: 10.5px; font-weight: 600; text-anchor: middle; }
+    .legend-key { fill: #e6edf3; font-size: 12px; font-weight: 600; text-anchor: middle; }
+    .legend-txt { fill: #e6edf3; font-size: 13px; font-weight: 500; }
+    .legend-sub { fill: #8b949e; font-size: 11px; font-weight: 500; }
+  </style>
+
+  <!-- Outer Dark Card -->
+  <rect x="1" y="1" width="758" height="278" rx="16" fill="url(#cardBgZh)" stroke="#30363d" stroke-width="1.5"/>
+
+  <!-- Subtle Thinking Depth Gradient Accent above keys 1-4 -->
+  <rect x="84" y="16" width="246" height="3" rx="1.5" fill="url(#tierBarZh)" opacity="0.85"/>
+
+  <!-- ==================== ROW 1: NUMBER ROW (y=26) ==================== -->
+  <!-- ~ -->
+  <g transform="translate(28, 26)">
+    <rect width="48" height="48" rx="8" fill="#0b0e14"/>
+    <rect width="48" height="44" rx="7" class="k-muted"/>
+    <text x="24" y="27" class="t-muted">~</text>
+  </g>
+  <!-- 1: 低 (Green) -->
+  <g transform="translate(82, 26)">
+    <rect width="58" height="48" rx="8" fill="#0d291a"/>
+    <rect width="58" height="44" rx="7" fill="#132d1f" stroke="#3fb950" stroke-width="1.6"/>
+    <text x="29" y="21" class="t-key" fill="#56d364">1</text>
+    <text x="29" y="36" class="t-sub" fill="#3fb950">低</text>
+  </g>
+  <!-- 2: 中 (Yellow) -->
+  <g transform="translate(146, 26)">
+    <rect width="58" height="48" rx="8" fill="#2c210b"/>
+    <rect width="58" height="44" rx="7" fill="#2d2310" stroke="#e3b341" stroke-width="1.6"/>
+    <text x="29" y="21" class="t-key" fill="#f2cc60">2</text>
+    <text x="29" y="36" class="t-sub" fill="#e3b341">中</text>
+  </g>
+  <!-- 3: 高 (Orange) -->
+  <g transform="translate(210, 26)">
+    <rect width="58" height="48" rx="8" fill="#33180c"/>
+    <rect width="58" height="44" rx="7" fill="#311b10" stroke="#f0883e" stroke-width="1.6"/>
+    <text x="29" y="21" class="t-key" fill="#ffa657">3</text>
+    <text x="29" y="36" class="t-sub" fill="#f0883e">高</text>
+  </g>
+  <!-- 4: 超高 (Rose-Purple) -->
+  <g transform="translate(274, 26)">
+    <rect width="58" height="48" rx="8" fill="#311226"/>
+    <rect width="58" height="44" rx="7" fill="#2f1528" stroke="#f778ba" stroke-width="1.6"/>
+    <text x="29" y="21" class="t-key" fill="#ff9bce">4</text>
+    <text x="29" y="36" class="t-sub" fill="#f778ba">超高</text>
+  </g>
+  <!-- 5 -->
+  <g transform="translate(338, 26)">
+    <rect width="52" height="48" rx="8" fill="#0b0e14"/>
+    <rect width="52" height="44" rx="7" class="k-muted"/>
+    <text x="26" y="27" class="t-muted">5</text>
+  </g>
+
+  <!-- ==================== ROW 2: QWERTY ROW (y=82) ==================== -->
+  <!-- Tab -->
+  <g transform="translate(28, 82)">
+    <rect width="72" height="48" rx="8" fill="#0b0e14"/>
+    <rect width="72" height="44" rx="7" class="k-muted"/>
+    <text x="36" y="27" class="t-muted">Tab</text>
+  </g>
+  <!-- Q: 切換模型 (Blue) -->
+  <g transform="translate(106, 82)" filter="url(#glowBlueZh)">
+    <rect width="58" height="48" rx="8" fill="#0e223d"/>
+    <rect width="58" height="44" rx="7" fill="#132c4c" stroke="#58a6ff" stroke-width="1.8"/>
+    <text x="29" y="21" class="t-key" fill="#79c0ff">Q</text>
+    <text x="29" y="36" class="t-sub" fill="#58a6ff">模型</text>
+  </g>
+  <!-- W -->
+  <g transform="translate(170, 82)">
+    <rect width="52" height="48" rx="8" fill="#0b0e14"/>
+    <rect width="52" height="44" rx="7" class="k-muted"/>
+    <text x="26" y="27" class="t-muted">W</text>
+  </g>
+  <!-- E -->
+  <g transform="translate(228, 82)">
+    <rect width="52" height="48" rx="8" fill="#0b0e14"/>
+    <rect width="52" height="44" rx="7" class="k-muted"/>
+    <text x="26" y="27" class="t-muted">E</text>
+  </g>
+  <!-- R -->
+  <g transform="translate(286, 82)">
+    <rect width="52" height="48" rx="8" fill="#0b0e14"/>
+    <rect width="52" height="44" rx="7" class="k-muted"/>
+    <text x="26" y="27" class="t-muted">R</text>
+  </g>
+  <!-- T -->
+  <g transform="translate(344, 82)">
+    <rect width="46" height="48" rx="8" fill="#0b0e14"/>
+    <rect width="46" height="44" rx="7" class="k-muted"/>
+    <text x="23" y="27" class="t-muted">T</text>
+  </g>
+
+  <!-- ==================== ROW 3: HOME ROW CONTEXT (y=138) ==================== -->
+  <g transform="translate(28, 138)">
+    <rect width="86" height="46" rx="8" fill="#0b0e14"/>
+    <rect width="86" height="42" rx="7" class="k-dim"/>
+    <text x="43" y="25" class="t-dim">Caps</text>
+  </g>
+  <g transform="translate(120, 138)">
+    <rect width="52" height="46" rx="8" fill="#0b0e14"/>
+    <rect width="52" height="42" rx="7" class="k-dim"/>
+    <text x="26" y="25" class="t-dim">A</text>
+  </g>
+  <g transform="translate(178, 138)">
+    <rect width="52" height="46" rx="8" fill="#0b0e14"/>
+    <rect width="52" height="42" rx="7" class="k-dim"/>
+    <text x="26" y="25" class="t-dim">S</text>
+  </g>
+  <g transform="translate(236, 138)">
+    <rect width="52" height="46" rx="8" fill="#0b0e14"/>
+    <rect width="52" height="42" rx="7" class="k-dim"/>
+    <text x="26" y="25" class="t-dim">D</text>
+  </g>
+  <g transform="translate(294, 138)">
+    <rect width="52" height="46" rx="8" fill="#0b0e14"/>
+    <rect width="52" height="42" rx="7" class="k-dim"/>
+    <text x="26" y="25" class="t-dim">F</text>
+  </g>
+  <g transform="translate(352, 138)">
+    <rect width="38" height="46" rx="8" fill="#0b0e14"/>
+    <rect width="38" height="42" rx="7" class="k-dim"/>
+    <text x="19" y="25" class="t-dim">G</text>
+  </g>
+
+  <!-- ==================== ROW 4: BOTTOM ROW (y=192) ==================== -->
+  <!-- Ctrl -->
+  <g transform="translate(28, 192)">
+    <rect width="56" height="48" rx="8" fill="#0b0e14"/>
+    <rect width="56" height="44" rx="7" class="k-muted"/>
+    <text x="28" y="27" class="t-muted">Ctrl</text>
+  </g>
+  <!-- Win -->
+  <g transform="translate(90, 192)">
+    <rect width="48" height="48" rx="8" fill="#0b0e14"/>
+    <rect width="48" height="44" rx="7" class="k-muted"/>
+    <text x="24" y="27" class="t-muted">Win</text>
+  </g>
+  <!-- Alt: Neutral Highlight (Left Thumb Modifier) -->
+  <g transform="translate(144, 192)" filter="url(#glowAltZh)">
+    <rect width="74" height="48" rx="8" fill="#1b2028"/>
+    <rect width="74" height="44" rx="7" fill="#262c36" stroke="#c9d1d9" stroke-width="1.8"/>
+    <text x="37" y="21" class="t-key" fill="#f0f6fc" font-size="15">Alt</text>
+    <text x="37" y="36" class="t-sub" fill="#c9d1d9">按住</text>
+  </g>
+  <!-- Space -->
+  <g transform="translate(224, 192)">
+    <rect width="166" height="48" rx="8" fill="#0b0e14"/>
+    <rect width="166" height="44" rx="7" class="k-muted"/>
+    <text x="83" y="27" class="t-muted">Space</text>
+  </g>
+
+  <!-- Keyboard Bottom Caption -->
+  <text x="209" y="261" class="legend-sub" text-anchor="middle">左手大拇指按住 Alt · 免移位直按 1–4 與 Q</text>
+
+  <!-- ==================== VERTICAL DIVIDER ==================== -->
+  <line x1="418" y1="24" x2="418" y2="256" stroke="#262c36" stroke-width="1.5"/>
+
+  <!-- ==================== RIGHT LEGEND (x=444..736) ==================== -->
+  <text x="444" y="42" fill="#8b949e" font-size="11.5" font-weight="700" letter-spacing="1">左手單手快捷鍵配置</text>
+
+  <!-- Row 1: Alt + Q -->
+  <g transform="translate(444, 58)">
+    <rect x="0" y="7" width="10" height="10" rx="3" fill="#58a6ff"/>
+    <rect x="18" y="0" width="68" height="24" rx="6" fill="#132c4c" stroke="#58a6ff" stroke-width="1"/>
+    <text x="52" y="16" class="legend-key" fill="#79c0ff">Alt + Q</text>
+    <text x="98" y="16" class="legend-txt">切換模型選單</text>
+  </g>
+
+  <!-- Divider between Model & Thinking Tiers -->
+  <line x1="444" y1="93" x2="732" y2="93" stroke="#21262d" stroke-width="1"/>
+
+  <!-- Row 2: Alt + 1 -->
+  <g transform="translate(444, 103)">
+    <rect x="0" y="7" width="10" height="10" rx="3" fill="#3fb950"/>
+    <rect x="18" y="0" width="68" height="24" rx="6" fill="#132d1f" stroke="#3fb950" stroke-width="1"/>
+    <text x="52" y="16" class="legend-key" fill="#56d364">Alt + 1</text>
+    <text x="98" y="16" class="legend-txt">思考深度：低（Low）</text>
+  </g>
+
+  <!-- Row 3: Alt + 2 -->
+  <g transform="translate(444, 134)">
+    <rect x="0" y="7" width="10" height="10" rx="3" fill="#e3b341"/>
+    <rect x="18" y="0" width="68" height="24" rx="6" fill="#2d2310" stroke="#e3b341" stroke-width="1"/>
+    <text x="52" y="16" class="legend-key" fill="#f2cc60">Alt + 2</text>
+    <text x="98" y="16" class="legend-txt">思考深度：中（Medium）</text>
+  </g>
+
+  <!-- Row 4: Alt + 3 -->
+  <g transform="translate(444, 165)">
+    <rect x="0" y="7" width="10" height="10" rx="3" fill="#f0883e"/>
+    <rect x="18" y="0" width="68" height="24" rx="6" fill="#311b10" stroke="#f0883e" stroke-width="1"/>
+    <text x="52" y="16" class="legend-key" fill="#ffa657">Alt + 3</text>
+    <text x="98" y="16" class="legend-txt">思考深度：高（High）</text>
+  </g>
+
+  <!-- Row 5: Alt + 4 -->
+  <g transform="translate(444, 196)">
+    <rect x="0" y="7" width="10" height="10" rx="3" fill="#f778ba"/>
+    <rect x="18" y="0" width="68" height="24" rx="6" fill="#2f1528" stroke="#f778ba" stroke-width="1"/>
+    <text x="52" y="16" class="legend-key" fill="#ff9bce">Alt + 4</text>
+    <text x="98" y="16" class="legend-txt">思考深度：超高（Extra）</text>
+  </g>
+
+  <!-- Footer Tag Pill -->
+  <rect x="444" y="234" width="290" height="26" rx="13" fill="#161b22" stroke="#30363d" stroke-width="1"/>
+  <text x="589" y="251" fill="#8b949e" font-size="11.5" font-weight="600" text-anchor="middle">左手單手操作 · 免外部巨集工具</text>
+</svg>
