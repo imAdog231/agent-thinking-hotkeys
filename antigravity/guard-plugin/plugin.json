@@ -1,0 +1,7 @@
+{
+  "name": "thinking-hotkeys-guard",
+  "displayName": "Thinking Hotkeys Guard",
+  "version": "1.0.0",
+  "description": "Detects when Antigravity Desktop updates overwrite the Alt+Q / Alt+1~4 thinking-depth hotkeys patch in app.asar and reminds the user via the agent on session start.",
+  "license": "MIT"
+}

@@ -26,7 +26,8 @@ param(
     [switch]$NoLaunch,
     [switch]$ForceClose,
     [switch]$Restore,
-    [switch]$ForceRestore
+    [switch]$ForceRestore,
+    [string]$GeminiConfigDir = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -147,6 +148,91 @@ console.log(JSON.stringify({
     }
 }
 
+function Sync-AntigravityGuardPlugin([switch]$Remove) {
+    $cfgDir = $GeminiConfigDir
+    if ([string]::IsNullOrWhiteSpace($cfgDir)) {
+        if (-not $isLiveAsar) { return }
+        $defaultCfg = Join-Path $env:USERPROFILE ".gemini\config"
+        if (-not (Test-Path $defaultCfg)) { return }
+        $cfgDir = $defaultCfg
+    }
+
+    $pluginName = "thinking-hotkeys-guard"
+    $pluginDst = Join-Path $cfgDir ("plugins\" + $pluginName)
+    $configJsonPath = Join-Path $cfgDir "config.json"
+
+    if ($Remove) {
+        if (Test-Path $pluginDst) {
+            Remove-Item -Path $pluginDst -Recurse -Force -ErrorAction SilentlyContinue
+            Write-Host "[OK] Removed guard plugin: $pluginDst" -ForegroundColor Green
+        }
+        if (Test-Path $configJsonPath) {
+            $rmJs = @'
+const fs = require("fs");
+const cfgPath = process.argv[2];
+const name = process.argv[3];
+try {
+  const raw = fs.readFileSync(cfgPath, "utf8").replace(/^\uFEFF/, "");
+  const obj = JSON.parse(raw);
+  if (obj && obj.plugins && Object.prototype.hasOwnProperty.call(obj.plugins, name)) {
+    delete obj.plugins[name];
+    fs.writeFileSync(cfgPath, JSON.stringify(obj, null, 2) + "\n", "utf8");
+  }
+} catch (_) {}
+'@
+            $tmpRm = Join-Path $env:TEMP ("rm_guard_cfg_" + [guid]::NewGuid().ToString("N") + ".js")
+            try {
+                [System.IO.File]::WriteAllText($tmpRm, $rmJs, (New-Object System.Text.UTF8Encoding($false)))
+                & $nodeCmd.Source $tmpRm $configJsonPath $pluginName
+            } finally {
+                Remove-Item $tmpRm -Force -ErrorAction SilentlyContinue
+            }
+        }
+        return
+    }
+
+    $guardSrc = Join-Path $PSScriptRoot "guard-plugin"
+    if (-not (Test-Path $guardSrc)) { return }
+
+    New-Item -ItemType Directory -Path (Join-Path $pluginDst "scripts") -Force | Out-Null
+    Copy-Item -Path (Join-Path $guardSrc "plugin.json") -Destination (Join-Path $pluginDst "plugin.json") -Force
+    Copy-Item -Path (Join-Path $guardSrc "hooks.json") -Destination (Join-Path $pluginDst "hooks.json") -Force
+    Copy-Item -Path (Join-Path $guardSrc "scripts\check-hotkeys.mjs") -Destination (Join-Path $pluginDst "scripts\check-hotkeys.mjs") -Force
+
+    $selfPath = $PSCommandPath
+    $inTemp = $selfPath -and ($selfPath.StartsWith([System.IO.Path]::GetFullPath($env:TEMP), [System.StringComparison]::OrdinalIgnoreCase))
+    $metaFile = Join-Path $pluginDst "guard-meta.json"
+    if ($selfPath -and (-not $inTemp)) {
+        $gMeta = ([ordered]@{ patchScript = $selfPath } | ConvertTo-Json -Depth 2) + "`n"
+        [System.IO.File]::WriteAllText($metaFile, $gMeta, (New-Object System.Text.UTF8Encoding($false)))
+    } elseif (Test-Path $metaFile) {
+        Remove-Item -Path $metaFile -Force -ErrorAction SilentlyContinue
+    }
+
+    $addJs = @'
+const fs = require("fs");
+const cfgPath = process.argv[2];
+const name = process.argv[3];
+let obj = {};
+if (fs.existsSync(cfgPath)) {
+  const raw = fs.readFileSync(cfgPath, "utf8").replace(/^\uFEFF/, "");
+  obj = JSON.parse(raw);
+}
+if (!obj || typeof obj !== "object") obj = {};
+if (!obj.plugins || typeof obj.plugins !== "object") obj.plugins = {};
+obj.plugins[name] = { enabled: true };
+fs.writeFileSync(cfgPath, JSON.stringify(obj, null, 2) + "\n", "utf8");
+'@
+    $tmpAdd = Join-Path $env:TEMP ("add_guard_cfg_" + [guid]::NewGuid().ToString("N") + ".js")
+    try {
+        [System.IO.File]::WriteAllText($tmpAdd, $addJs, (New-Object System.Text.UTF8Encoding($false)))
+        & $nodeCmd.Source $tmpAdd $configJsonPath $pluginName
+    } finally {
+        Remove-Item $tmpAdd -Force -ErrorAction SilentlyContinue
+    }
+    Write-Host "[OK] Installed & enabled guard plugin: $pluginDst" -ForegroundColor Green
+}
+
 $currentInfo = Get-AsarInfo $TargetAsar
 
 if ($Restore) {
@@ -194,6 +280,7 @@ if ($Restore) {
 
     Copy-Item -Path $src -Destination $TargetAsar -Force
     Write-Host "[OK] Restored $TargetAsar (v$($bakInfo.appVersion)) from $src" -ForegroundColor Green
+    Sync-AntigravityGuardPlugin -Remove
     if ($relaunchAfter -and (Test-Path $agyExe)) {
         Start-Process -FilePath $agyExe
     }
@@ -761,6 +848,7 @@ try {
 }
 
 Write-Host "[3/3] Repacked app.asar successfully!" -ForegroundColor Green
+Sync-AntigravityGuardPlugin
 Write-Host ""
 Write-Host "Hotkeys enabled:" -ForegroundColor Cyan
 Write-Host "  $ModelKey -> Toggle Model Selector"

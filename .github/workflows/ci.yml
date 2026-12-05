@@ -108,6 +108,25 @@ jobs:
           }
           Write-Host "PASS: Antigravity install -> reinstall -> restore is byte-for-byte identical"
 
+          # Guard plugin install & restore test
+          $gemCfg = Join-Path $tmp "gemini-config"
+          New-Item -ItemType Directory -Path $gemCfg -Force | Out-Null
+          [System.IO.File]::WriteAllText((Join-Path $gemCfg "config.json"), '{"plugins":{"existing":{"enabled":true}}}', (New-Object System.Text.UTF8Encoding($false)))
+          node $mkScript $asar "2.38.0"
+          & .\antigravity\patch_antigravity.ps1 -TargetAsar $asar -GeminiConfigDir $gemCfg -NoLaunch
+          $guardDir = Join-Path $gemCfg "plugins\thinking-hotkeys-guard"
+          if (-not (Test-Path (Join-Path $guardDir "hooks.json"))) { throw "Guard plugin hooks.json not installed" }
+          node --check (Join-Path $guardDir "scripts\check-hotkeys.mjs")
+          $gCfg = Get-Content (Join-Path $gemCfg "config.json") -Raw | ConvertFrom-Json
+          if (-not $gCfg.plugins."thinking-hotkeys-guard".enabled) { throw "Guard plugin not enabled in config.json" }
+          if (-not $gCfg.plugins.existing.enabled) { throw "Existing plugin in config.json was lost" }
+          & .\antigravity\patch_antigravity.ps1 -TargetAsar $asar -GeminiConfigDir $gemCfg -NoLaunch -Restore
+          if (Test-Path $guardDir) { throw "Guard plugin directory not removed on restore" }
+          $gCfgAfter = Get-Content (Join-Path $gemCfg "config.json") -Raw | ConvertFrom-Json
+          if ($null -ne $gCfgAfter.plugins."thinking-hotkeys-guard") { throw "Guard plugin entry not removed from config.json on restore" }
+          if (-not $gCfgAfter.plugins.existing.enabled) { throw "Existing plugin was lost on guard restore" }
+          Write-Host "PASS: Antigravity guard plugin install & restore"
+
           # Version guard test: simulate app auto-update to 2.38.0 -> -Restore must refuse old 2.37.0 backup
           node $mkScript $asar "2.38.0"
           $v238Hash = (Get-FileHash $asar -Algorithm SHA256).Hash

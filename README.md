@@ -38,8 +38,8 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 # Interactive install menu from main (downloads to %TEMP% and cleans up automatically)
 irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/install.ps1 | iex
 
-# Pin a specific tested release tag (e.g. v1.0.2)
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/v1.0.2/install.ps1))) -Ref v1.0.2
+# Pin a specific tested release tag (e.g. v1.0.3)
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/v1.0.3/install.ps1))) -Ref v1.0.3
 
 # One-line restore / uninstall all targets
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/install.ps1))) -Target All -Restore
@@ -65,7 +65,7 @@ All bindings can be customized via `-ModelKey` and `-Tier1Key` .. `-Tier4Key`.
 
 | Tool | Status (Tested Version) | Native `Alt+Q` / `Alt+1-4` | Mechanism | After Update |
 | :--- | :--- | :--- | :--- | :--- |
-| **Antigravity 2.0** | ✅ Verified (`v2.37.0`) | ✅ Yes | ASAR Patch | Re-run script |
+| **Antigravity 2.0** | ✅ Verified (`v2.37.0`–`v2.38.0`) | ✅ Yes | ASAR Patch + Guard Hook | Guard Hook reminds to re-run |
 | **OpenCode Desktop** | ✅ Verified (`V2`) | ✅ Yes | Native GUI Plugin | Persists |
 | **OpenCode TUI** | ✅ Verified (`V2`) | ✅ Yes | Native TUI Plugin | Persists |
 | **OpenAI Codex** | 🧪 Experimental | CLI Profiles + `/model` + Skill | TOML + Skill | Persists |
@@ -80,6 +80,7 @@ All bindings can be customized via `-ModelKey` and `-Tier1Key` .. `-Tier4Key`.
   - Pure Node.js ASAR patcher injects an idempotent `keydown` listener into `dist/preload.js` and recalculates Electron's SHA-256 `integrity` block.
   - <kbd>Alt</kbd> + <kbd>Q</kbd> clicks the bottom model button; <kbd>Alt</kbd> + <kbd>1</kbd>–<kbd>4</kbd> reads the active model name, opens the Level 1 model list, dispatches hover events (`pointerenter` / `pointerover` / `pointermove` / `mouseenter` / `mouseover` + Radix `focus` + `ArrowRight` fallback) on the active model row, and clicks the matching Level 2 thinking depth option (`Low` / `Medium` / `High` / `Extra High`).
   - Preserves any existing `app.asar.bak` (stores its own backup in `app.asar.pre-hotkeys.bak`) and checks exclusive file locks before writing.
+  - Automatically installs the `thinking-hotkeys-guard` Antigravity plugin (`~/.gemini/config/plugins/thinking-hotkeys-guard`) with a `SessionStart` hook that checks `app.asar` read-only and has the agent remind you if an Antigravity update overwrote the patch (cleanly removed on `-Restore`).
 
 - **OpenCode Desktop (`opencode/desktop/`)**
   - Uses OpenCode's native local experimental GUI plugin (`@opencode/plugin/gui`, exported via `./gui-experimental`) installed at `~/.config/opencode/desktop-variant-hotkeys/gui-experimental.cjs` and registered in `~/.config/opencode/opencode.json` — **no `app.asar` patching required**.

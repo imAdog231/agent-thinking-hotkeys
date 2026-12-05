@@ -38,8 +38,8 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 # 互動式安裝選單（自動於 %TEMP% 下載執行並於結束後清理）
 irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/install.ps1 | iex
 
-# 鎖定特定 Release 版本執行（例如 v1.0.2）
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/v1.0.2/install.ps1))) -Ref v1.0.2
+# 鎖定特定 Release 版本執行（例如 v1.0.3）
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/v1.0.3/install.ps1))) -Ref v1.0.3
 
 # 一行還原／移除全部設定
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/install.ps1))) -Target All -Restore
@@ -65,7 +65,7 @@ irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/inst
 
 | 目標工具 | 狀態（實測版本） | 原生 `Alt+Q` / `Alt+1–4` 支援 | 實作機制 | 軟體更新後 |
 | :--- | :--- | :--- | :--- | :--- |
-| **Antigravity 2.0** | ✅ 已實測（`v2.37.0`） | ✅ 支援 | ASAR Patch | 需重跑腳本 |
+| **Antigravity 2.0** | ✅ 已實測（`v2.37.0`–`v2.38.0`） | ✅ 支援 | ASAR Patch + Guard Hook | Hook 提醒重跑腳本 |
 | **OpenCode Desktop** | ✅ 已實測（`V2`） | ✅ 支援 | 原生 GUI 外掛 | 自動保留 |
 | **OpenCode TUI** | ✅ 已實測（`V2`） | ✅ 支援 | 原生 TUI 外掛 | 自動保留 |
 | **OpenAI Codex** | 🧪 實驗性 | CLI Profiles + `/model` + Skill | TOML + Skill | 自動保留 |
@@ -80,6 +80,7 @@ irm https://raw.githubusercontent.com/imAdog231/agent-thinking-hotkeys/main/inst
   - 以純 Node.js 解析並修補 `resources\app.asar` 內的 `dist/preload.js`，重新計算 Electron 所需的 SHA-256 `integrity` 雜湊，且具備冪等性。
   - <kbd>Alt</kbd> + <kbd>Q</kbd> 點擊底部模型按鈕；<kbd>Alt</kbd> + <kbd>1</kbd>–<kbd>4</kbd> 先讀取目前模型名稱、開啟第一層模型選單，對該模型列派發滑鼠懸停事件（`pointerenter` / `pointerover` / `pointermove` / `mouseenter` / `mouseover`，並含 Radix `focus` + `ArrowRight` 備援）展開第二層思考深度子選單後精準點擊對應檔位（`Low / 低`、`Medium / 中`、`High / 高`、`Extra High / 極高`）。
   - 若已有第三方建立的 `app.asar.bak`，會保留原檔不覆蓋並另存 `app.asar.pre-hotkeys.bak`；寫入前會執行獨佔鎖檔預檢，避免背景行程鎖定時損毀原檔。
+  - 自動安裝 `thinking-hotkeys-guard` Antigravity 外掛（`~/.gemini/config/plugins/thinking-hotkeys-guard`），透過 `SessionStart` Hook 唯讀檢查 `app.asar`；若 Antigravity 自動更新覆蓋了補丁，Agent 會在對話開頭提醒你重跑（執行 `-Restore` 時會一併乾淨移除）。
 
 - **OpenCode Desktop（`opencode/desktop/`）**
   - 採用 OpenCode 原生本機實驗性 GUI 外掛（`@opencode/plugin/gui`，匯出 `./gui-experimental`），安裝於 `~/.config/opencode/desktop-variant-hotkeys/gui-experimental.cjs` 並註冊於 `~/.config/opencode/opencode.json`，**完全不需修改 `app.asar`**。

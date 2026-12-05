@@ -1,0 +1,11 @@
+{
+  "thinking-hotkeys-guard": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "node scripts/check-hotkeys.mjs",
+        "timeout": 5
+      }
+    ]
+  }
+}
